@@ -1,0 +1,13 @@
+numpy
+pyyaml
+opencv-python-headless
+faster-whisper
+yt-dlp
+pillow
+flask
+google-api-python-client
+google-auth-oauthlib
+rembg[cpu]
+playwright
+rapidocr_onnxruntime
+tzdata

@@ -1,0 +1,77 @@
+# ============ Pageon Studio settings ============
+# Change anything here, save, and the next video uses it. Everything is free & offline.
+
+channel_name: "Pageon"              # shown on intro/outro + in descriptions
+video_title: "COD MOBILE HIGHLIGHTS" # big text on the intro card
+my_channels: ["pageonlegacy", "Pageon"]  # your YouTube handle/name: links from other channels get a copyright warning
+
+long_video:           # one long video every 3-4 days (Shorts are the main focus)
+  min_minutes: 8
+  max_minutes: 10
+  avatar: true        # your anime avatar in the bottom-left corner, reacting to kills / deaths
+  channel_intro: true # after the first hype clip: your avatar says hi (7-10 s). Your own voice: record it
+                      # once on the iPhone (Voice Memos) and save it as assets/intro_voice.m4a
+  intro_lines:        # the words shown on screen (keep them short)
+    - "HEY, I'M PAGEON"
+    - "I PLAY CALL OF DUTY MOBILE"
+    - "I'M NOT THE BEST... BUT I DO MY BEST"
+    - "LIKE + SUBSCRIBE TO SUPPORT THE JOURNEY"
+  intro: true
+  outro: true
+
+shorts:
+  count: 2            # how many Shorts per run
+  min_seconds: 15
+  max_seconds: 55
+  mode: split         # split = gameplay big at bottom + hook text on top (like popular CODM shorts)
+                      # blur = small gameplay in middle,  crop = fill the whole phone screen
+  top: auto           # what fills the top 35% of a split Short:
+                      #   auto  = your face cam if one is found, otherwise the Pageon panel (logo + name + gun)
+                      #   cam / brand = force one,  blur = old blurred-gameplay look
+  # Face cam, way 1: record the webcam as its own file next to the gameplay, named
+  #   <gameplay name>_cam.mp4   e.g. input/match1.mp4 + input/match1_cam.mp4 (start both at the same time)
+  # Face cam, way 2: the webcam is inside your recording (OBS layout). Say where, as 0-1 fractions
+  #   of the frame: [x, y, width, height]. e.g. bottom-right quarter = [0.75, 0.70, 0.25, 0.30]
+  facecam_crop: null
+  facecam_offset: 0   # seconds; use if the cam file started earlier (+) or later (-) than the gameplay
+
+series:               # every Short is a numbered episode: people subscribe to follow a series
+  enabled: true
+  name: "ROAD TO 1K"  # shown as "#7" in the top panel, "| Road To 1K #7" in the title.
+                      # After 1,000 subs change it to "ROAD TO 10K" and start: 1 again
+  start: 1            # the first number (numbers are kept in series.json in this folder)
+  end_card: true      # last ~1.6 s: "ROAD TO 1K #8 NEXT / SUBSCRIBE TO FOLLOW THE CLIMB"
+
+render:
+  fps: 60
+  preset: veryfast    # slower = smaller files: faster / medium
+  workers: 2          # pieces rendered at the same time
+  crf: 18             # picture quality: lower = sharper + bigger file (18 = very good, 23 = normal)
+  smooth: shorts      # real 60 fps: draws the missing in-between frames when a recording is only ~30 fps
+                      #   shorts = Shorts only (adds ~5 min per Short),  all = long video too (very slow),  off
+
+speech:
+  enabled: false      # off: recordings have game sound only (no voice). true = listen for your voice
+  model: base         # tiny = fastest, small = better for Hindi/Hinglish but slower
+  language: null      # null = auto, "hi" = Hindi, "en" = English
+  captions: true      # burn what you say as subtitles
+
+music:
+  enabled: true       # put your own no-copyright tracks in assets/music/
+  volume: 0.15        # music loudness: 0.10-0.20 keeps the game sound (gunfire, kills) in front
+
+seo:
+  season: ""          # e.g. "Season 11 2026" - added to titles/tags
+  extra_tags: ["pageon", "pageon legacy"]
+
+schedule:             # suggested publish times in YOUR local time (India)
+  # US evening (6-9 PM New York) = early morning in India
+  max_days_ahead: 2    # every video goes live within the next 2 days (never later)
+  india_times: ["19:00", "20:00", "21:00", "18:00"]  # used only when no good US time is free in those 2 days
+  long_times: ["05:30"]
+  short_times: ["04:30", "06:30", "22:30"]
+
+analysis:
+  loud_spike_db: 9.0              # lower = finds more moments (but more boring ones)
+  death_saturation_ratio: 0.55    # how grey the screen must get to count as a death
+  template_threshold: 0.78        # kill-medal image match strictness (assets/templates)

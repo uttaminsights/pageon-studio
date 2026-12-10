@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pageon Studio</title>
+<link rel="icon" href="/brand/mark">
+<style>
+@font-face{font-family:Teko;src:url(/fonts/Teko.ttf)}
+@font-face{font-family:Anton;src:url(/fonts/Anton-Regular.ttf)}
+:root{--bg:#060807;--bg2:#0b100d;--panel:#0f1512;--panel2:#141c18;--line:#1f2b25;--line2:#2b3a32;
+--text:#e9f3ed;--muted:#8ea399;--g:#39ff78;--g2:#00c45a;--gdim:#39ff7822;--warn:#ffc93c;--bad:#ff4d5e;--blue:#4dc3ff}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14.5px/1.5 "Segoe UI",system-ui,sans-serif;overflow-x:hidden}
+.top *{white-space:nowrap}
+#jobchip{max-width:340px;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1180px){.top{gap:10px;padding:10px 16px}#ytchip{display:none}.nav a{padding:7px 9px}}
+body{background:radial-gradient(1200px 600px at 70% -10%,#0f3a2244,transparent),var(--bg);min-height:100vh}
+a{color:var(--g)}
+h1,h2,h3{font-family:Teko,"Segoe UI",sans-serif;font-weight:600;letter-spacing:.5px;margin:0;line-height:1}
+h1{font-size:46px} h2{font-size:30px} h3{font-size:22px}
+.muted{color:var(--muted)} .small{font-size:12.5px}
+/* top bar */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:18px;padding:10px 26px;
+  background:#060807ee;backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;cursor:pointer;text-decoration:none;color:var(--text)}
+.brand img{width:38px;height:38px;border-radius:50%;box-shadow:0 0 18px #39ff7855}
+.brand b{font-family:Teko;font-size:28px;letter-spacing:1px}.brand b span{color:var(--g)}
+.nav{display:flex;gap:4px;margin-left:12px}
+.nav a{padding:7px 14px;border-radius:9px;color:var(--muted);text-decoration:none;font-weight:600}
+.nav a.on,.nav a:hover{color:var(--text);background:var(--panel2)}
+.spacer{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:99px;background:var(--panel2);
+  border:1px solid var(--line2);font-size:12.5px;color:var(--muted);white-space:nowrap}
+.chip.ok{color:var(--g);border-color:#39ff7855}.chip.on{background:var(--gdim);color:var(--g);border-color:#39ff7866}
+.chip.click{cursor:pointer}.chip.click:hover{border-color:var(--g);color:var(--text)}
+/* layout */
+main{max-width:1240px;margin:0 auto;padding:26px 22px 120px}
+.view{display:none;animation:fade .25s}.view.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.panel{background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);border-radius:18px;padding:22px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.stack{display:grid;gap:16px}
+.step{display:flex;gap:14px;align-items:flex-start}
+.num{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--gdim);
+  color:var(--g);font-family:Teko;font-size:24px;border:1px solid #39ff7844}
+input,textarea,select{background:#0a0f0c;border:1px solid var(--line2);color:var(--text);border-radius:11px;
+  padding:11px 13px;font:inherit;width:100%}
+textarea{min-height:96px;resize:vertical}
+input:focus,textarea:focus,select:focus{outline:2px solid #39ff7844;border-color:var(--g)}
+label.t{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin:0 0 6px;font-weight:600}
+button{background:var(--panel2);color:var(--text);border:1px solid var(--line2);border-radius:11px;padding:10px 16px;
+  font:inherit;font-weight:650;cursor:pointer;white-space:nowrap;transition:.15s}
+button:hover{border-color:var(--muted)}
+button.go{background:linear-gradient(180deg,#5dff92,#1fd567);color:#03160a;border:0;box-shadow:0 6px 24px #39ff7833}
+button.go:hover{filter:brightness(1.08);transform:translateY(-1px)}
+button.big{padding:15px 26px;font-size:17px;border-radius:14px}
+button.red{background:var(--bad);border-color:var(--bad);color:#fff}
+button.ghost{background:transparent}
+button:disabled{opacity:.4;cursor:not-allowed;transform:none}
+/* home cards */
+.hero{text-align:center;margin:20px 0 30px}
+.hero p{color:var(--muted);font-size:16px;margin:10px 0 0}
+.cards3{display:grid;grid-template-columns:1fr 1.12fr 1fr;gap:20px;align-items:stretch}
+.bigcard{position:relative;overflow:hidden;border-radius:22px;padding:30px 26px;cursor:pointer;min-height:290px;
+  background:linear-gradient(160deg,#101814,#090d0b);border:1px solid var(--line2);display:flex;flex-direction:column;gap:10px;
+  transition:.2s}
+.bigcard:hover{transform:translateY(-4px);border-color:#39ff7899;box-shadow:0 18px 50px #39ff7722}
+.bigcard .ico{width:64px;height:64px;border-radius:18px;display:grid;place-items:center;font-size:32px;
+  background:var(--gdim);border:1px solid #39ff7844}
+.bigcard h2{font-size:38px;margin-top:8px}
+.bigcard p{color:var(--muted);margin:0}
+.bigcard .cta{margin-top:auto;color:var(--g);font-weight:700}
+.bigcard.mid{background:linear-gradient(160deg,#123d24,#07120b 70%);border-color:#39ff7866}
+.bigcard.mid::after{content:"";position:absolute;inset:auto -40px -60px auto;width:220px;height:220px;border-radius:50%;
+  background:radial-gradient(#39ff7840,transparent 70%)}
+/* progress */
+.prog{border:1px solid #39ff7844;background:linear-gradient(180deg,#0f1d15,#0a0f0c)}
+.bar{height:12px;background:#0a120d;border-radius:99px;overflow:hidden;border:1px solid var(--line2)}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#1fd567,#7dffab);border-radius:99px;transition:width .6s}
+.bar.ind i{width:35%!important;animation:ind 1.4s infinite ease-in-out}
+@keyframes ind{0%{margin-left:-35%}100%{margin-left:100%}}
+.log{background:#030504;border:1px solid var(--line);border-radius:10px;padding:10px;font:12px/1.5 Consolas,monospace;
+  max-height:220px;overflow:auto;white-space:pre-wrap;color:#9fb5aa;margin-top:10px}
+.note{border-radius:12px;padding:12px 14px;border:1px solid var(--line2);background:var(--panel2)}
+.note.bad{background:#ff4d5e14;border-color:#ff4d5e66;color:#ffd5d9}
+.note.warn{background:#ffc93c12;border-color:#ffc93c55}
+.note.ok{background:#39ff7810;border-color:#39ff7844}
+/* file pick */
+.drop{border:2px dashed var(--line2);border-radius:16px;padding:22px;text-align:center;cursor:pointer;transition:.2s}
+.drop:hover{border-color:var(--g);background:#39ff7808}
+.file{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:var(--panel2);border:1px solid #39ff7844}
+.file b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.understood{display:flex;flex-wrap:wrap;gap:8px}
+.understood .chip{color:var(--text)}
+/* toggles */
+.tog{display:flex;gap:12px;align-items:flex-start;cursor:pointer;padding:12px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--panel2)}
+.tog input{width:auto;margin-top:3px;accent-color:#39ff78;transform:scale(1.25)}
+/* plan */
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:12px}
+.mtile{border-radius:14px;overflow:hidden;background:var(--panel2);border:2px solid var(--line2);transition:.15s;position:relative}
+.mtile.on{border-color:#39ff78aa}
+.mtile img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#000;cursor:pointer}
+.mtile .meta{padding:8px 10px;display:flex;align-items:center;gap:8px;font-size:12.5px}
+.mtile .meta b{flex:1}
+.mtile .chk{position:absolute;top:8px;left:8px;width:26px;height:26px;border-radius:8px;background:#000a;border:2px solid #fff6;
+  display:grid;place-items:center;cursor:pointer;font-weight:900;color:#03160a}
+.mtile.on .chk{background:var(--g);border-color:var(--g)}
+.mtile .play{position:absolute;top:8px;right:8px;background:#000b;border-radius:8px;padding:2px 8px;font-size:12px;cursor:pointer}
+.lab{font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;text-transform:uppercase}
+.lab.multikill{background:#39ff7822;color:var(--g)}.lab.fail{background:#ff4d5e22;color:#ff8d98}
+.lab.reaction{background:#ffc93c22;color:var(--warn)}.lab.hype{background:#4dc3ff22;color:var(--blue)}
+.shortcard{display:grid;grid-template-columns:150px 1fr;gap:14px;padding:12px;border-radius:16px;background:var(--panel2);border:1px solid var(--line2)}
+.shortcard img{width:150px;height:200px;object-fit:cover;border-radius:12px;background:#000;cursor:pointer}
+.stickybar{position:fixed;left:0;right:0;bottom:0;z-index:15;background:#060807f2;border-top:1px solid var(--line);
+  padding:14px 26px;display:flex;gap:14px;align-items:center;justify-content:center;backdrop-filter:blur(8px)}
+.cr li{margin:6px 0;list-style:none}
+.cr{padding:0;margin:0}
+/* thumbnails */
+.tl{display:grid;grid-template-columns:420px 1fr;gap:20px;align-items:start}
+.imgpick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.imgpick .it{position:relative;border-radius:10px;overflow:hidden;border:2px solid var(--line2);background:#0a0f0c;cursor:pointer}
+.imgpick .it img{width:100%;aspect-ratio:16/10;object-fit:contain;display:block;background:#1b2420}
+.imgpick .it .k{position:absolute;left:6px;top:6px;font-size:10px;font-weight:800;background:#000b;padding:1px 6px;border-radius:5px;text-transform:uppercase}
+.imgpick .it .use{position:absolute;right:6px;bottom:6px;display:flex;gap:4px}
+.imgpick .it .use span{font-size:10.5px;font-weight:800;background:#000c;border:1px solid #fff3;padding:2px 6px;border-radius:6px}
+.imgpick .it .use span.on{background:var(--g);color:#03160a;border-color:var(--g)}
+.slot{display:flex;align-items:center;gap:10px;padding:8px;border-radius:12px;background:var(--panel2);border:1px solid var(--line2)}
+.slot img{width:84px;height:52px;object-fit:cover;border-radius:8px;background:#000}
+.slot .x{margin-left:auto}
+.swatch{width:30px;height:30px;border-radius:9px;border:2px solid #fff3;cursor:pointer}
+.swatch.on{border-color:#fff;box-shadow:0 0 0 3px #ffffff33}
+.results{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.res{border-radius:14px;overflow:hidden;background:var(--panel2);border:1px solid var(--line2)}
+.res img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;cursor:zoom-in}
+.res .meta{padding:10px 12px;display:flex;gap:8px;align-items:center}
+.phones{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.phones img{width:168px;border-radius:8px}
+.empty{display:grid;place-items:center;min-height:420px;border:2px dashed var(--line2);border-radius:18px;color:var(--muted);text-align:center;padding:30px}
+/* library */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px}
+.card{background:var(--panel2);border:1px solid var(--line2);border-radius:16px;padding:14px;display:grid;gap:10px;align-content:start}
+.card video{width:100%;border-radius:10px;background:#000;max-height:380px}
+.badge{display:inline-block;padding:2px 9px;border-radius:6px;font-size:11px;font-weight:800;text-transform:uppercase}
+.badge.long{background:#4dc3ff22;color:var(--blue)}.badge.short{background:#39ff7822;color:var(--g)}
+.state{font-size:12.5px;font-weight:650}.state.scheduled{color:var(--warn)}.state.public{color:var(--g)}.state.failed{color:var(--bad)}
+.thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.thumbs img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:7px;border:3px solid transparent;cursor:pointer;opacity:.7}
+.thumbs img.sel{border-color:var(--g);opacity:1}
+.modal{position:fixed;inset:0;background:#000c;z-index:50;display:none;place-items:center;padding:30px}
+.modal.on{display:grid}
+.modal .box{background:var(--panel);border:1px solid var(--line2);border-radius:18px;padding:18px;max-width:1000px;width:100%}
+.modal video,.modal img{width:100%;border-radius:12px;background:#000;max-height:76vh;object-fit:contain}
+.stats{display:flex;gap:26px;flex-wrap:wrap;margin:4px 0 14px}.stat b{display:block;font-family:Teko;font-size:34px;color:var(--g)}
+.ytgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.ytv{background:var(--panel2);border-radius:12px;overflow:hidden;font-size:12px;color:inherit;text-decoration:none}
+.ytv img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}.ytv div{padding:8px}
+@media (max-width:960px){.cards3,.grid2,.tl,.results{grid-template-columns:1fr}.nav{display:none}}
+/* one-screen mode while videos are being made */
+body.busy .nav, body.busy #jobchip{visibility:hidden}
+.busyview{max-width:760px;margin:60px auto;text-align:center}
+.busyview h1{font-size:44px;margin-bottom:6px}
+.busyview .bar{height:18px;border-radius:9px;margin:26px 0 10px}
+.busyview .pct{font-family:Teko,sans-serif;font-size:64px;color:var(--g,#39FF78);line-height:1}
+.busyview .log{text-align:left}
+.vstate{font-weight:700;margin:6px 0 10px}
+.vstate.ok{color:#39FF78}.vstate.bad{color:#ff5a6a}.vstate.wait{color:#ffd23c}
+details.more{margin-top:10px;border-top:1px solid #ffffff14;padding-top:8px}
+details.more>summary{cursor:pointer;color:#8aa;font-size:14px}
+.thumbs.tall img{aspect-ratio:9/16;width:74px;height:auto;object-fit:cover}
+.flow{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:12px 10px;border-bottom:1px solid var(--line);background:#070a08}
+.flow span{padding:7px 14px;border-radius:999px;border:1px solid var(--line);color:#7f9188;font-size:14px;white-space:nowrap}
+.flow span.done{color:#39FF78;border-color:#39ff7840}
+.flow span.now{background:#39FF78;color:#03140a;border-color:#39FF78;font-weight:800}
+.flow i{color:#3a4a42;font-style:normal;align-self:center}
+</style>
+</head>
+<body>
+<div id="offline" style="display:none;position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:99;background:#3a1218;border:1px solid #ff3b4e;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px">⏳ Reconnecting to Pageon Studio… (it restarts by itself - nothing to do)</div>
+<div id="expired" class="note bad" style="display:none;margin:0;border-radius:0;text-align:center">
+  ⚠ <b>YouTube sign-in expired</b> (normal about once a week). Uploads wait until you sign in again.
+  <button class="go" style="margin-left:10px" onclick="post('/api/youtube/connect',{})">🔗 Reconnect YouTube</button></div>
+<div class="top">
+  <a class="brand" href="#home"><img src="/brand/logo" alt=""><b>PAGEON <span>STUDIO</span></b></a>
+  <nav class="nav"><a href="#home" data-v="home">Home</a><a href="#library" data-v="library">My videos</a><a href="#memes" data-v="memes">Memes</a>
+    <a href="#thumbs" data-v="thumbs">Thumbnails</a><a href="#channel" data-v="channel">Channel</a></nav>
+  <span class="spacer"></span>
+  <span id="jobchip" class="chip click" style="display:none" onclick="location.hash=S.job.kind==='analyze'&&S.job.ok&&S.job.run?'#plan/'+S.job.run:'#home'"></span>
+  <span id="ytchip" class="chip">YouTube: not connected</span>
+  <button class="ghost" title="Settings" onclick="openSettings()">⚙</button>
+  <button class="ghost" title="Close this window (Pageon Studio keeps working in the background)" onclick="window.close()">✕</button>
+</div>
+
+<div id="flow" class="flow" style="display:none"></div>
+<main>
+<!-- ================= HOME ================= -->
+<section class="view" id="v-home">
+  <div class="hero"><h1>WHAT ARE WE MAKING TODAY?</h1>
+    <p>Press <b>Start</b>, choose your recording - the app walks you through the rest, one button at a time.</p></div>
+  <div id="next" class="stack" style="margin-bottom:22px"></div>
+  <div class="cards3" style="grid-template-columns:2fr 1fr">
+    <div class="bigcard mid" onclick="location.hash='#upload'">
+      <div class="ico">🎬</div><h2>MAKE VIDEOS FROM MY RECORDING</h2>
+      <p>Choose your gameplay recording (30 min – 2 hours). I find your best kills and make 2 Shorts + 1 full video. You check the plan first.</p>
+      <span class="cta">Start →</span></div>
+    <div class="bigcard" onclick="location.hash='#thumbs'">
+      <div class="ico">🎨</div><h2>THUMBNAIL MAKER</h2>
+      <p>Type the gun + 2-3 big words. Get 4 thumbnails.</p>
+      <span class="cta">Make thumbnails →</span></div>
+  </div>
+  <div id="home-extra" class="stack" style="margin-top:26px"></div>
+  <div class="muted small" style="text-align:center;margin-top:18px"><a href="#recordings">🗂 My recordings (free up space)</a> · <a href="#channel">📊 My channel</a></div>
+</section>
+
+<!-- ================= UPLOAD / LINK (same flow) ================= -->
+<section class="view" id="v-make">
+  <div class="row" style="margin-bottom:18px"><button class="ghost" onclick="location.hash='#home'">← Back</button>
+    <h1 id="make-title">MAKE VIDEOS</h1></div>
+  <div class="stack">
+    <div class="panel step"><div class="num">1</div><div style="flex:1">
+      <h3 id="src-title">YOUR RECORDING</h3>
+      <div id="src-file" style="margin-top:12px">
+        <div class="drop" onclick="pickFile()"><div style="font-size:30px">🎬</div>
+          <b>Click to choose your gameplay video</b><div class="muted small">MP4 / MKV / MOV · any length · the file stays where it is</div></div>
+        <div id="picked" class="stack" style="margin-top:12px"></div>
+        <div id="recent" style="margin-top:12px"></div>
+      </div>
+      <div id="src-link" style="margin-top:12px;display:none">
+        <input id="url" placeholder="https://www.youtube.com/live/...   (your own stream, after it has ended)">
+        <div class="muted small" style="margin-top:8px">Use links of <b>your own</b> streams only. The whole stream is downloaded and analysed (1–2 h streams are fine).</div>
+      </div>
+    </div></div>
+
+    <div class="panel step"><div class="num">2</div><div style="flex:1">
+      <h3>HOW SHOULD I MAKE IT? <span class="muted small">(optional - already filled in)</span></h3>
+      <div class="muted small" style="margin:6px 0 10px">Write it like you'd tell an editor. Example: <i>"funny video with memes, 2 shorts, around 10 minutes, I used AK117, more slow motion"</i></div>
+      <textarea id="brief" placeholder="Describe your video..." oninput="briefChanged()"></textarea>
+      <div class="row" style="margin-top:10px" id="quick"></div>
+      <div style="margin-top:14px"><label class="t">I understood</label><div class="understood" id="understood"></div></div>
+    </div></div>
+
+    <div class="row" style="justify-content:flex-end"><button class="go big" id="analyzebtn" onclick="analyze()">🔍 Find my best kills →</button></div>
+    <div class="muted small" style="text-align:right">Takes a few minutes. Nothing is made or posted yet - next you see the plan.</div>
+  </div>
+</section>
+
+<!-- ================= PROGRESS (shown inside home/make/plan when a job runs) ================= -->
+<template id="tpl-prog">
+  <div class="panel prog">
+    <div class="row"><h3 class="pphase">Working…</h3><span class="spacer"></span><span class="muted small peta"></span>
+      <button class="red pstop" onclick="post('/api/stop',{})">Stop</button></div>
+    <div class="bar" style="margin-top:12px"><i style="width:0%"></i></div>
+    <div class="note bad pprob" style="display:none;margin-top:12px;white-space:pre-wrap"></div>
+    <details style="margin-top:10px"><summary class="muted small" style="cursor:pointer">Show details</summary><div class="log plog"></div></details>
+  </div>
+</template>
+
+<!-- ================= BUSY: the only screen while videos are being made ================= -->
+<section class="view" id="v-busy"><div class="busyview">
+  <div style="font-size:54px" id="b-ico">🎬</div>
+  <h1 id="b-title">MAKING YOUR VIDEOS</h1>
+  <div class="muted" id="b-phase">Starting…</div>
+  <div class="bar" id="b-bar"><i style="width:0%"></i></div>
+  <div class="row" style="justify-content:space-between"><span class="pct" id="b-pct"></span><span class="muted" id="b-eta"></span></div>
+  <div class="note bad" id="b-prob" style="display:none;margin-top:14px;white-space:pre-wrap;text-align:left"></div>
+  <div class="note" style="margin-top:22px;text-align:left">☕ You can minimise this window. Keep the <b>charger plugged in</b> and the laptop awake.
+    When it's done this screen moves on by itself.</div>
+  <div class="row" style="justify-content:center;margin-top:18px">
+    <button class="red" onclick="if(confirm('Stop making these videos?'))post('/api/stop',{})">Stop</button></div>
+  <details style="margin-top:14px"><summary class="muted small" style="cursor:pointer">Show details</summary><div class="log" id="b-log"></div></details>
+</div></section>
+
+<!-- ================= PLAN REVIEW ================= -->
+<section class="view" id="v-plan">
+  <div class="row" style="margin-bottom:6px"><button class="ghost" onclick="location.hash='#home'">← Home</button>
+    <h1>YOUR PLAN</h1><span class="spacer"></span><span class="muted" id="plan-when"></span></div>
+  <div class="muted" id="plan-brief" style="margin-bottom:16px"></div>
+  <div class="stack" id="plan-body"></div>
+</section>
+
+<!-- ================= THUMBNAILS ================= -->
+<section class="view" id="v-thumbs">
+  <div class="row" style="margin-bottom:18px"><button class="ghost" onclick="location.hash='#home'">← Back</button><h1>THUMBNAIL MAKER</h1>
+    <span class="spacer"></span><span class="muted small">8 styles · a fresh mix every time · 1280×720 + Shorts 9:16</span></div>
+  <div id="t-target" class="note" style="display:none;margin-bottom:14px"></div>
+  <div class="tl">
+    <div class="panel stack">
+      <div><label class="t">1 · Gun you used</label>
+        <input id="t-gun" placeholder="e.g. AK117, Holger 26, DL Q33" onkeydown="if(event.key==='Enter')makeThumbs()"></div>
+      <div><label class="t">2 · Big words (2–3 words work best)</label>
+        <input id="t-main" placeholder="NO RECOIL" value="NO RECOIL">
+        <div class="row" style="margin-top:8px" id="t-wordchips"></div></div>
+      <details class="more"><summary>More options (pictures, colours, face, styles) - not needed</summary><div class="stack" style="margin-top:12px">
+      <div><label class="t">Gun pictures found</label><div class="row"><button onclick="findGun()">🔎 Search pictures again</button></div>
+        <div id="t-found" style="margin-top:10px"></div></div>
+      <div><label class="t">Pictures used</label>
+        <div class="stack" id="t-slots"></div>
+        <div id="t-myguns" style="margin-top:8px"></div>
+        <div class="row" style="margin-top:8px">
+          <button onclick="upl('item_image')">⬆ My gun screenshot</button>
+          <button onclick="upl('image')">⬆ My background</button>
+          <button onclick="upl('cutout_image')">⬆ Character (optional)</button></div>
+        <div class="row" style="margin-top:8px"><button onclick="framesFromRecording()">🎬 Background from my recording</button></div>
+        <div id="t-frames" style="margin-top:8px"></div>
+        <input type="file" id="t-file" accept="image/*" style="display:none" onchange="doUpload(this)"></div>
+      <div class="grid2" style="gap:10px">
+        <div><label class="t">Corner tag</label><select id="t-tag">
+          <option>META</option><option>NEW</option><option>BROKEN</option><option>BEST</option><option>OP</option><option>NERFED?</option><option value="">(none)</option></select></div>
+        <div><label class="t">Card colour</label><select id="t-rarity">
+          <option value="legendary">Legendary (orange)</option><option value="mythic">Mythic (red)</option>
+          <option value="epic">Epic (purple)</option><option value="pageon">Pageon (green)</option></select></div>
+      </div>
+      <div><label class="t">Bullet points (optional, one per line)</label>
+        <textarea id="t-bul" style="min-height:76px" placeholder="Zero recoil&#10;Fast ADS&#10;Long range"></textarea></div>
+      <div><label class="t">Accent colour</label><div class="row" id="t-sw"></div></div>
+      <div><label class="t">Your face</label><div class="row" id="t-face"></div></div>
+      <div><label class="t">Styles (none ticked = a surprise mix of 4 different ones)</label><div class="row" id="t-styles" style="flex-wrap:wrap"></div></div>
+      </div></details>
+      <button class="go big" id="t-make" onclick="makeThumbs()">✨ Make 4 thumbnails</button>
+      <div class="muted small">Tip: thumbnails are seen tiny on phones. Short words + one clear gun = more clicks.</div>
+    </div>
+    <div class="stack">
+      <div id="t-results"><div class="empty"><div><div style="font-size:46px">🎨</div><h2>YOUR THUMBNAILS APPEAR HERE</h2>
+        <p>Type a gun and press <b>Find</b>. I pick the best gun render + background automatically.</p></div></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= LIBRARY ================= -->
+<section class="view" id="v-library">
+  <div class="row" style="margin-bottom:18px"><h1>MY VIDEOS</h1><span class="spacer"></span>
+    <span class="muted small">Watch it → press <b>Upload &amp; schedule</b>. That's it. Nothing goes up without you.</span></div>
+  <div id="runs"></div>
+</section>
+
+<!-- ================= RAW RECORDINGS ================= -->
+<section class="view" id="v-recordings">
+  <div class="row" style="margin-bottom:18px"><h1>MY RECORDINGS</h1><span class="spacer"></span>
+    <span class="muted small" id="rec-total"></span>
+    <button onclick="post('/api/open-folder',{which:'input_folder'})">📂 Open folder</button></div>
+  <div class="note" style="margin-bottom:16px">Your raw gameplay recordings. Once your Shorts / video from one are uploaded or scheduled,
+    you can delete it here to free space. Videos already made (in <b>My videos</b>) and on YouTube are <b>not</b> touched.</div>
+  <div id="recs" class="cards"></div>
+</section>
+
+<!-- ================= MEMES ================= -->
+<section class="view" id="v-memes">
+  <div class="row" style="margin-bottom:14px"><h1>MY MEMES</h1><span class="spacer"></span>
+    <label class="tog" style="margin:0"><input type="checkbox" id="m-use" onchange="saveSet({safe_mode:!this.checked});setTimeout(loadMemes,400)">
+      <div><b>Use these memes in my videos</b><div class="muted small">Off = only the built-in sounds (zero copyright risk)</div></div></label></div>
+  <div class="note warn" style="margin-bottom:14px">Memes from the internet can get a <b>copyright claim</b> on YouTube (the video usually stays up, but ads money can go to the owner).
+    Prefer ones that say "free to use". Delete any meme you don't like - it is never used again.</div>
+  <div class="panel" style="margin-bottom:16px"><h3>🔎 FIND GREEN-SCREEN MEMES</h3>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap">
+      <select id="m-mood" style="width:auto"><option value="fail">😭 When I die (fail)</option><option value="multikill">😎 Crazy kills</option>
+        <option value="reaction">😲 Reactions</option><option value="hype">🔥 Hype</option></select>
+      <input id="m-q" placeholder="optional: your own search, e.g. someone is killing me" style="flex:1;min-width:260px">
+      <button class="go" id="m-find" onclick="findMemes()">🔎 Find memes</button></div>
+    <div class="muted small" style="margin-top:8px">The app searches YouTube, keeps only short GREEN-SCREEN clips, removes the green when editing and puts the meme over your own gameplay at the funny moment.</div>
+    <pre id="m-log" class="muted small" style="white-space:pre-wrap;margin-top:8px"></pre></div>
+  <div id="m-list"></div>
+</section>
+
+<!-- ================= CHANNEL ================= -->
+<section class="view" id="v-channel">
+  <div class="row" style="margin-bottom:18px"><h1>MY YOUTUBE CHANNEL</h1></div>
+  <div class="panel" id="yt"></div>
+</section>
+</main>
+
+<div class="modal" id="modal" onclick="if(event.target===this)closeModal()"><div class="box"><div id="modal-body"></div>
+  <div class="row" style="margin-top:12px;justify-content:flex-end"><button onclick="closeModal()">Close</button></div></div></div>
+
+<script>
+let downCount=0, pageStamp=null, planOpen=false;
+let S=null, edits={}, sig='', ytLoaded=0, mode='file', picked=[], PLAN=null, lastJobKey='';
+const T={image:null,item_image:null,cutout_image:null,prev:{},accent:'#39FF78'};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtN=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(1)+'K':n;
+// "Sat 12 Dec, 4:30 AM India · Fri 6:00 PM New York": the India time is what you see, the US time is who watches
+function fmtLive(s){ if(!s) return ''; const d=new Date(s);
+  const ind=d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true});
+  let us=''; try{ us=d.toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',minute:'2-digit',hour12:true}); }catch(e){}
+  let who=''; try{ const ny=+d.toLocaleString('en-US',{timeZone:'America/New_York',hour:'numeric',hour12:false});
+    const inh=+d.toLocaleString('en-US',{timeZone:'Asia/Kolkata',hour:'numeric',hour12:false});
+    who = ny>=11&&ny<=23 ? ' 🇺🇸' : (inh>=17&&inh<=23 ? ' 🇮🇳 India prime time' : ''); }catch(e){}
+  return `${ind} India`+(us?` · ${us} New York`:'')+who; }
+const fmtT=s=>s?new Date(s).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+const mmss=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+async function api(url, body){
+  const get=body===undefined; let r;
+  for(let i=0;;i++){
+    try{ r=await fetch(url,{method:get?'GET':'POST',headers:{'Content-Type':'application/json'},body:get?undefined:JSON.stringify(body)}); break; }
+    catch(e){ // Studio restarting / laptop just woke up: reads retry quietly, actions ask to press again
+      if(!get||i>=6) throw new Error('Pageon Studio is starting up - please press that again in a few seconds.');
+      await new Promise(res=>setTimeout(res,1500)); }
+  }
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){ throw new Error(j.error||'Something went wrong'); } return j;
+}
+async function post(url, body){ try{ const j=await api(url, body); refresh(); return j; }catch(e){ alert(e.message); throw e; } }
+function saveSet(o){ api('/api/settings', o).then(refresh); }
+
+/* ---------------- raw recordings ---------------- */
+async function loadRecs(){
+  let R; try{ R=await api('/api/recordings'); }catch(e){ $('recs').innerHTML=`<div class="note bad">${esc(e.message)}</div>`; return; }
+  $('rec-total').textContent=R.recordings.length?`${R.recordings.length} recording(s) · ${R.total_gb} GB`:'';
+  $('recs').innerHTML = R.recordings.length ? R.recordings.map((r,i)=>`<div class="card">
+    <div class="row"><span class="badge long">Recording</span><span class="muted small">${esc(r.name)}</span></div>
+    <video controls preload="none" src="/api/source?path=${encodeURIComponent(r.path)}#t=60"></video>
+    <div class="row muted small" style="margin-top:8px"><span>⏱ ${r.minutes} min</span><span>💾 ${r.gb} GB</span><span>📅 ${esc(r.date)}</span></div>
+    <div class="muted small" style="margin-top:6px">${r.runs.length?`✅ Videos made from it: ${r.runs.map(esc).join(', ')}`:'⚠ No videos made from it yet'}</div>
+    <div class="row" style="margin-top:10px"><span class="spacer"></span><button class="ghost" onclick="delRec(${i})">🗑 Delete recording</button></div>
+  </div>`).join('') : `<div class="empty"><div><div style="font-size:46px">🎮</div><h2>NO RECORDINGS</h2><p>Drop your iPhone recordings in the folder (📂 Open folder), or use <a href="#upload">Upload video</a>.</p></div></div>`;
+  window._recs=R.recordings; }
+async function delRec(i){ const r=window._recs[i];
+  const warn=r.runs.length?'':'\n\n⚠ No videos have been made from this recording yet!';
+  if(!confirm(`Delete ${r.name} (${r.gb} GB) for good?${warn}\n\nYour made videos and anything on YouTube stay.`)) return;
+  document.querySelectorAll('#recs video').forEach(v=>{ v.pause(); v.removeAttribute('src'); v.load(); });
+  try{ await api('/api/recordings/delete',{name:r.name}); }catch(e){ alert(e.message); }
+  loadRecs(); }
+
+/* ---------------- memes ---------------- */
+let memeTimer=null;
+async function loadMemes(){
+  let M; try{ M=await api('/api/memes'); }catch(e){ $('m-list').innerHTML=`<div class="note bad">${esc(e.message)}</div>`; return; }
+  $('m-use').checked=M.use; $('m-log').textContent=(M.log||[]).join('\n'); $('m-find').disabled=M.job.running;
+  $('m-find').textContent=M.job.running?'Searching… (1-3 min)':'🔎 Find memes';
+  const names={fail:'😭 When I die',multikill:'😎 Crazy kills',reaction:'😲 Reactions',hype:'🔥 Hype',any:'🎲 Any'};
+  const by={}; M.memes.forEach(m=>(by[m.mood]||=[]).push(m));
+  $('m-list').innerHTML=Object.keys(names).filter(k=>by[k]).map(k=>`<h3 class="muted" style="margin:14px 0 10px">${names[k]} (${by[k].length})</h3>
+    <div class="cards">${by[k].map(m=>`<div class="card">${/\.(mp4|mov|webm|mkv)$/i.test(m.file)?`<video controls preload="none" src="/memes/${k}/${encodeURIComponent(m.file)}"></video>`:/\.(png|jpg|gif)$/i.test(m.file)?`<img src="/memes/${k}/${encodeURIComponent(m.file)}" style="width:100%;border-radius:10px">`:`<audio controls src="/memes/${k}/${encodeURIComponent(m.file)}"></audio>`}
+      <div class="small" style="margin-top:6px"><b>${esc(m.title)}</b>${m.greenscreen?' <span class="chip ok">green screen</span>':''}</div>
+      <div class="muted small">${m.url?`<a href="${m.url}" target="_blank">source</a> · ${esc(m.channel||'')}`:'your file'}</div>
+      <div class="row" style="margin-top:6px"><span class="spacer"></span><button class="ghost" onclick="delMeme('${k}','${esc(m.file)}')">🗑 Delete</button></div></div>`).join('')}</div>`).join('')
+    || '<div class="empty"><div><div style="font-size:46px">🤣</div><h2>NO MEMES YET</h2><p>Press <b>Find memes</b> above, or drop your own files in the MEMES folder.</p></div></div>';
+  clearTimeout(memeTimer); if(M.job.running) memeTimer=setTimeout(loadMemes,3000); }
+async function findMemes(){ try{ await api('/api/memes/find',{mood:$('m-mood').value,query:$('m-q').value,per_mood:2}); }catch(e){ return alert(e.message); } loadMemes(); }
+async function delMeme(mood,file){ if(!confirm('Delete this meme?')) return; await api('/api/memes/delete',{mood,file}); loadMemes(); }
+
+/* ---------------- routing ---------------- */
+function route(){
+  const h=location.hash.slice(1)||'home'; const [v,arg]=h.split('/');
+  document.querySelectorAll('.view').forEach(x=>x.classList.remove('on'));
+  const busy=!!(S&&S.job.running); document.body.classList.toggle('busy',busy);
+  if(busy){ document.querySelector('.stickybar')?.remove(); $('v-busy').classList.add('on'); renderBusy(); renderFlow(); return; }
+  document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on', a.dataset.v===v));
+  if(v==='upload'||v==='link'){ mode=v==='link'?'link':'file'; $('v-make').classList.add('on');
+    $('make-title').textContent = mode==='link'?'PASTE LIVE LINK':'MAKE VIDEOS';
+    $('src-title').textContent = mode==='link'?'YOUR LIVE STREAM LINK':'YOUR RECORDING';
+    $('src-file').style.display = mode==='file'?'':'none'; $('src-link').style.display = mode==='link'?'':'none';
+    if(!$('brief').value.trim()) $('brief').value='kill montage, 2 shorts, 8 min video';  // your usual cycle
+    briefChanged(); }
+  else if(v==='plan'&&arg){ $('v-plan').classList.add('on'); loadPlan(arg); }
+  else if(v==='recordings'){ $('v-recordings').classList.add('on'); loadRecs(); }
+  else if(v==='memes'){ $('v-memes').classList.add('on'); loadMemes(); }
+  else { ($('v-'+v)||$('v-home')).classList.add('on'); }
+  window.scrollTo(0,0); renderJob(); renderFlow();
+}
+window.addEventListener('hashchange', route);
+
+/* ---------------- make flow ---------------- */
+const QUICK=['😂 funny','🎯 ranked highlights','🔥 montage','🔫 loadout','1 short','2 shorts','8 min','10 min','12 min','no music','no memes','more slow motion','only kills'];
+$('quick').innerHTML = QUICK.map(q=>`<span class="chip click" onclick="addBrief('${q.replace(/^[^a-z0-9]+ /i,'')}')">${q}</span>`).join('');
+function addBrief(w){ const b=$('brief'); b.value=(b.value.trim()?b.value.trim()+', ':'')+w; briefChanged(); }
+let bt=null;
+function briefChanged(){ clearTimeout(bt); bt=setTimeout(async()=>{ const d=await api('/api/brief',{text:$('brief').value});
+  $('understood').innerHTML=d.understood.map(x=>`<span class="chip on">✓ ${esc(x)}</span>`).join(''); },250); }
+async function pickFile(){
+  const j=await api('/api/pick-file',{}).catch(e=>alert(e.message)); if(!j) return;
+  if(j.files.length){ picked=j.files; renderPicked(); } }
+function choose(p,n,mb){ picked=[{path:p,name:n,mb}]; renderPicked(); }
+function renderPicked(){
+  $('picked').innerHTML = picked.map((f,i)=>`<div class="file">🎬 <b title="${esc(f.path)}">${esc(f.name)}</b><span class="muted small">${f.mb} MB</span>
+    <button class="ghost" onclick="picked.splice(${i},1);renderPicked()">✕</button></div>`).join('');
+}
+function renderRecent(){
+  if(!S||!S.recent_clips.length){ $('recent').innerHTML=''; return; }
+  $('recent').innerHTML = `<label class="t">Or one from your recordings folder</label><div class="row">`+
+    S.recent_clips.map(c=>`<span class="chip click" onclick="choose('${esc(c.path.replace(/\\/g,'\\\\'))}','${esc(c.name)}',${c.mb})">🎬 ${esc(c.name)} · ${c.mb} MB</span>`).join('')+`</div>`;
+}
+async function analyze(){
+  const body={brief:$('brief').value};
+  if(mode==='link'){ if(!$('url').value.trim()) return alert('Paste the link of your stream first'); body.url=$('url').value.trim(); }
+  else { if(!picked.length) return alert('Choose your gameplay video first'); body.files=picked.map(f=>f.path); }
+  try{ await api('/api/analyze', body); refresh(); window.scrollTo(0,document.body.scrollHeight); }catch(e){ alert(e.message); }
+}
+
+/* ---------------- progress ---------------- */
+function progCard(){
+  const j=S.job; const el=document.importNode($('tpl-prog').content,true).firstElementChild;
+  el.querySelector('.pphase').textContent=(j.kind==='render'?'🎬 ':'🔍 ')+(j.phase||'Working…');
+  const bar=el.querySelector('.bar'); const pct=j.pct;
+  if(pct==null&&j.running) bar.classList.add('ind'); else bar.querySelector('i').style.width=(pct??0)+'%';
+  el.querySelector('.peta').textContent = j.eta_s? 'about '+Math.ceil(j.eta_s/60)+' min left':'';
+  el.querySelector('.pstop').style.display=j.running?'':'none';
+  const pi=j.log.findIndex(l=>l.startsWith('PROBLEM:'));
+  if(pi>=0){ const p=el.querySelector('.pprob'); p.style.display=''; p.textContent='⚠ '+j.log.slice(pi).filter(l=>!l.startsWith('❌')).join('\n').replace('PROBLEM: ',''); }
+  el.querySelector('.plog').textContent=j.log.join('\n');
+  if(!j.running && j.ok && j.kind==='analyze' && j.run){ const b=document.createElement('button'); b.className='go'; b.style.marginTop='12px';
+    b.textContent='Open the plan →'; b.onclick=()=>location.hash='#plan/'+j.run; el.appendChild(b); }
+  if(!j.running && j.ok && j.kind==='render'){ const b=document.createElement('button'); b.className='go'; b.style.marginTop='12px';
+    b.textContent='Watch my videos →'; b.onclick=()=>location.hash='#library'; el.appendChild(b); }
+  return el;
+}
+function renderBusy(){
+  const j=S.job; if(!j.running) return;
+  const rend=j.kind==='render';
+  $('b-ico').textContent=rend?'🎬':'🔍';
+  $('b-title').textContent=rend?'MAKING YOUR VIDEOS':'WATCHING YOUR GAMEPLAY';
+  $('b-phase').textContent=j.phase||'Working…';
+  const bar=$('b-bar'); bar.classList.toggle('ind',j.pct==null); bar.querySelector('i').style.width=(j.pct??0)+'%';
+  $('b-pct').textContent=j.pct!=null?j.pct+'%':'';
+  $('b-eta').textContent=j.eta_s?'about '+Math.ceil(j.eta_s/60)+' min left':'';
+  const pi=j.log.findIndex(l=>l.startsWith('PROBLEM:'));
+  $('b-prob').style.display=pi>=0?'':'none';
+  if(pi>=0) $('b-prob').textContent='⚠ '+j.log.slice(pi).join('\n').replace('PROBLEM: ','');
+  $('b-log').textContent=j.log.join('\n');
+}
+// safe to delete the files only when YouTube has finished processing every video (or you uploaded it by hand)
+function allReady(r){ return r.videos.every(v=>v.status?.state==='manual'||v.status?.yt==='ready'); }
+function renderFlow(){
+  if(!S) return; const h=(location.hash.slice(1)||'home').split('/')[0], j=S.job;
+  let now=0;
+  if(j.running) now=j.kind==='render'?3:2;
+  else if(h==='upload'||h==='link') now=1;
+  else if(h==='plan') now=2;
+  else if(h==='library'){ const left=S.runs.some(r=>r.videos.some(v=>!DONE.includes(v.status?.state))); now=left||!S.runs.length?4:5; }
+  else if(h==='home') now=0;
+  else { $('flow').style.display='none'; return; }
+  const names=['Recording',j.running&&j.kind==='analyze'?'Finding your kills…':'Check the plan',j.running&&j.kind==='render'?'Making your videos…':'Making','Upload & schedule','Finish'];
+  $('flow').innerHTML=names.map((n,i)=>`<span class="${i+1===now?'now':i+1<now?'done':''}">${i+1<now?'✓':i+1} ${n}</span>`).join('<i>→</i>');
+  $('flow').style.display='';
+}
+function renderNext(){
+  if(!S) return; const out=[];
+  for(const r of S.runs){
+    const todo=r.videos.filter(v=>!DONE.includes(v.status?.state)&&!['uploading','queued'].includes(v.status?.state)).length;
+    const up=r.videos.filter(v=>['uploading','queued'].includes(v.status?.state)).length;
+    const nm=esc(r.name.replace(/_/g,' '));
+    if(up) out.push(`<div class="note"><b>⬆ Uploading ${up} video${up>1?'s':''}</b> from ${nm} - you can close the window, it keeps going.</div>`);
+    else if(todo) out.push(`<div class="note warn row"><div><b>④ ${todo} video${todo>1?'s':''} ready to upload</b> · ${nm}</div><span class="spacer"></span><button class="go" onclick="location.hash='#library'">Upload & schedule →</button></div>`);
+    else if(!allReady(r)) out.push(`<div class="note"><b>⏳ Uploaded</b> · ${nm} - YouTube is processing. <b>Finish</b> appears when it's done (the app checks every 10 min).</div>`);
+    else if(!(S.plans||[]).some(p=>p.run===r.name) && !(S.job.running&&S.job.run===r.name)) out.push(`<div class="note ok row"><div><b>⑤ All on YouTube</b> · ${nm} - free up space for the next recording</div><span class="spacer"></span><button class="go" onclick="finishRun('${r.name}')">🧹 Finish</button></div>`);
+  }
+  for(const p of (S.plans||[])) out.push(`<div class="note warn row"><div><b>② A plan is waiting for your OK</b> · ${esc(p.run.replace(/_/g,' '))}</div><span class="spacer"></span><button class="go" onclick="location.hash='#plan/${p.run}'">Check the plan →</button></div>`);
+  $('next').innerHTML=out.length?`<h3 class="muted" style="margin:0">WHAT'S NEXT</h3>`+out.join(''):'';
+}
+function renderJob(){
+  if(!S) return; const j=S.job, show=j.running||j.log.length>1;
+  if(j.running!==document.body.classList.contains('busy')) route();  // job started / ended: switch screens
+  if(j.running){ renderBusy(); }
+  $('jobchip').style.display=j.running?'':'none';
+  $('jobchip').textContent=j.running?('⏳ '+(j.phase||'Working')+(j.pct!=null?' · '+j.pct+'%':'')):'';
+  // home extra: running job + plans waiting
+  let h='';
+  const plans=(S.plans||[]).filter(p=>!(j.running&&j.run===p.run));
+  const wrap=$('home-extra'); wrap.innerHTML='';
+  if(!j.running && j.ok===false && j.log.length>1) wrap.appendChild(progCard());  // only a problem stays on Home
+  if(false){ const d=document.createElement('div'); d.className='panel';
+    d.innerHTML=`<h3>PLANS WAITING FOR YOUR OK</h3><div class="row" style="margin-top:10px">${plans.map(p=>`<button onclick="location.hash='#plan/${p.run}'">📋 ${esc(p.run)}</button>`).join('')}</div>`;
+    wrap.appendChild(d); }
+  // make view: progress under the button
+  const mk=$('v-make'); mk.querySelector('.prog')?.remove();
+  if(show && j.kind==='analyze') mk.querySelector('.stack').appendChild(progCard());
+  $('analyzebtn').disabled=j.running;
+  const pv=$('v-plan'); pv.querySelector('.prog')?.remove();
+  if(show && j.kind==='render' && PLAN && (j.run===PLAN.run||j.running)) $('plan-body').prepend(progCard());
+  const key=[j.running,j.ok,j.kind,j.run].join('|');
+  if(key!==lastJobKey){ const was=lastJobKey; lastJobKey=key;
+    const onMake=location.hash.startsWith('#upload')||location.hash.startsWith('#link');
+    // finished: go straight to the next step
+    if(was && !j.running && j.ok && j.kind==='analyze' && j.run) location.hash='#plan/'+j.run;
+    if(was && !j.running && j.ok && j.kind==='render'){ sig=''; location.hash='#library'; }
+    if(was && !j.running && !j.ok) location.hash=j.kind==='render'&&j.run?'#plan/'+j.run:'#upload';
+  }
+}
+
+/* ---------------- plan review ---------------- */
+async function loadPlan(run){
+  try{ PLAN=await api('/api/plan/'+run); }catch(e){ $('plan-body').innerHTML=`<div class="note bad">${esc(e.message)}</div>`; return; }
+  renderPlan();
+}
+function tile(m, kind){
+  return `<div class="mtile ${m.use?'on':''}">
+    <img loading="lazy" src="/api/moment-frame/${PLAN.run}/${m.id}" onclick="preview('${m.id}')">
+    ${kind!=='short'?`<div class="chk" onclick="toggleM('${m.id}',${!m.use})">${m.use?'✓':''}</div>`:''}
+    <span class="play" onclick="preview('${m.id}')">▶ ${m.len}s</span>
+    <div class="meta"><span class="lab ${m.label}">${esc(m.name)}</span><b></b><span class="muted">${mmss(m.start)}</span></div></div>`;
+}
+function renderPlan(){
+  const P=PLAN, o=P.options||{}, cr=P.copyright||{items:[]};
+  $('plan-when').textContent=P.rendered?'✅ Videos made '+fmtT(P.rendered):'';
+  $('plan-brief').innerHTML=(P.brief?`You asked: <i>"${esc(P.brief)}"</i>`:'')+
+    `<div class="understood" style="margin-top:8px">${[o.genre&&o.genre.toUpperCase(), o.long?`Full video ${o.min_minutes}-${o.max_minutes} min`:'No full video',
+      `${(P.shorts||[]).length} Shorts`, P.gun&&('Gun: '+P.gun), o.safe?'Copyright-safe':null, o.memes===false?'No memes':null, o.music===false?'No music':null]
+      .filter(Boolean).map(x=>`<span class="chip on">${esc(x)}</span>`).join('')}</div>`;
+  const icon={ok:'✅',warn:'⚠️',bad:'⛔',info:'ℹ️'};
+  const crCls=cr.status==='bad'?'bad':cr.status==='warn'?'warn':'ok';
+  const used=[...P.moments,...P.spare].filter(m=>m.use);
+  const est=used.reduce((a,m)=>a+m.len+1.5,0), target=(o.min_minutes||8)*60;
+  const crHtml=`<div class="note ${crCls}"><h3>${cr.status==='ok'?'✅ COPYRIGHT CHECK PASSED':cr.status==='bad'?'⛔ COPYRIGHT PROBLEM':'⚠️ COPYRIGHT CHECK: PLEASE READ'}</h3>
+    <ul class="cr" style="margin-top:8px">${cr.items.map(i=>`<li>${icon[i.level]||''} ${esc(i.text)}</li>`).join('')}</ul></div>`;
+  // ---- the simple view: what will be made + one button
+  const shortImgs=P.shorts.map((m,i)=>`<div style="text-align:center"><img src="/api/moment-frame/${P.run}/${m.id}" onclick="preview('${m.id}')" style="width:230px;max-width:42vw;border-radius:10px;cursor:pointer;display:block"><div class="muted small" style="margin-top:4px">▶ Short ${i+1} · ${m.length?Math.round(m.length):m.len} s</div></div>`).join('');
+  let h=(cr.status!=='ok'?crHtml:'')+`<div class="panel"><h2>${P.rendered?'✅ YOUR VIDEOS ARE MADE':'✅ YOUR PLAN IS READY'}</h2>
+    <div class="row" style="gap:30px;margin:12px 0 16px;flex-wrap:wrap">
+      <div><b style="font-size:30px">${P.shorts.length}</b> Shorts</div>
+      ${o.long!==false?`<div><b style="font-size:30px">1</b> full video · about <b>${mmss(est)}</b></div>`:''}
+      <div><b style="font-size:30px">${used.length}</b> best moments</div></div>
+    <div class="row" style="gap:14px;flex-wrap:wrap">${shortImgs}</div>
+    <div class="muted" style="margin-top:14px">${P.rendered?'Go to <a href="#library">My videos</a> to upload them.':'Looks good? Press <b>✅ Make my videos</b> at the bottom. Click a picture to watch that moment.'}</div></div>
+  <details class="more" ${planOpen?'open':''} ontoggle="planOpen=this.open"><summary>Change the plan (optional) - other moments, the copyright check</summary><div class="stack" style="margin-top:12px">`+(cr.status==='ok'?crHtml:'');
+  h+=`<div class="panel"><div class="row"><h2>📱 SHORTS</h2><span class="muted">Vertical 9:16 · hook text on top · click a picture to preview</span></div>
+    <div class="grid2" style="margin-top:14px">${P.shorts.map((m,i)=>`<div class="shortcard"><img src="/api/moment-frame/${P.run}/${m.id}" onclick="preview('${m.id}')">
+      <div class="stack" style="gap:8px"><div class="row"><h3>SHORT ${i+1}</h3><span class="lab ${m.label}">${esc(m.name)}</span>${m.streak?`<span class="chip">🔥 ${m.streak}-kill streak</span>`:''}</div>
+      <div class="muted small">${esc(m.source)} · ${mmss(m.start)} – ${mmss(m.end)} · ${m.len}s</div>
+      <div>Hook: <b>${esc(m.hook||'')}</b></div>
+      <div><label class="t">Use a different moment</label><select onchange="if(this.value)swapShort(${i},this.value)"><option value="">Keep this one</option>
+        ${[...P.moments,...P.spare].map(x=>`<option value="${x.id}">${esc(x.name)} · ${mmss(x.start)} · ${x.len}s · score ${x.score}</option>`).join('')}</select></div>
+      </div></div>`).join('')||'<span class="muted">No Shorts in this plan.</span>'}</div></div>`;
+  if(o.long!==false){
+    h+=`<div class="panel"><div class="row"><h2>🎞 FULL VIDEO</h2><span class="muted">${used.length} moments · about <b>${mmss(est)}</b> (target ${o.min_minutes}-${o.max_minutes} min)</span></div>
+      <div class="bar" style="margin:12px 0 4px"><i style="width:${Math.min(100,est/(((o.max_minutes||12)*60))*100)}%"></i></div>
+      ${est<target?`<div class="note warn small" style="margin:8px 0">Shorter than ${o.min_minutes} min. Switch on more moments below, or record more gameplay (about 45–90 min of play per 10 min video).</div>`:''}
+      <div class="muted small" style="margin:8px 0 12px">✓ = in the video. Click a picture to watch that moment.</div>
+      <div class="mgrid">${P.moments.map(m=>tile(m)).join('')}</div>
+      ${P.spare.length?`<h3 style="margin:18px 0 10px">MORE MOMENTS YOU CAN ADD</h3><div class="mgrid">${P.spare.map(m=>tile(m)).join('')}</div>`:''}</div>`;
+  }
+  h+=`</div></details>`;
+  if(!P.rendered) h+=`<div style="height:70px"></div>`;
+  $('plan-body').innerHTML=h;
+  document.querySelector('.stickybar')?.remove();
+  if(!P.rendered){ const sb=document.createElement('div'); sb.className='stickybar';
+    sb.innerHTML=`<span class="muted">${P.shorts.length} Shorts${o.long!==false?' + 1 full video (~'+mmss(est)+')':''}</span>
+      <button class="ghost" onclick="if(confirm('Throw this plan away?'))api('/api/plan/${P.run}',{dismiss:true}).then(()=>location.hash='#home')">Discard</button>
+      <button class="go big" ${S&&S.job.running?'disabled':''} onclick="approve()">✅ Make my videos</button>`;
+    document.body.appendChild(sb); }
+  renderJob();
+}
+window.addEventListener('hashchange',()=>{ if(!location.hash.startsWith('#plan')) document.querySelector('.stickybar')?.remove(); });
+async function toggleM(id,on){ await api('/api/plan/'+PLAN.run,{use:{[id]:on}}); loadPlan(PLAN.run); }
+async function swapShort(slot,id){ await api('/api/plan/'+PLAN.run,{short_from:id,slot}); loadPlan(PLAN.run); }
+async function approve(){
+  if(PLAN.copyright?.status==='bad' && !confirm('The copyright check found a problem. Make the videos anyway?')) return;
+  try{ await api('/api/render',{run:PLAN.run}); await refresh(); window.scrollTo(0,0); }catch(e){ alert(e.message); } }
+function preview(id){
+  const m=[...PLAN.moments,...PLAN.spare,...PLAN.shorts].find(x=>x.id===id);
+  $('modal-body').innerHTML=`<h3 style="margin-bottom:10px">${esc(m.name)} · ${mmss(m.start)} – ${mmss(m.end)}</h3>
+    <video controls autoplay src="/api/source?path=${encodeURIComponent(m.src)}#t=${m.start},${m.end}"></video>`;
+  $('modal').classList.add('on'); }
+function closeModal(){ $('modal').classList.remove('on'); $('modal-body').innerHTML=''; }
+
+/* ---------------- thumbnails ---------------- */
+const SW=['#39FF78','#FF3B4E','#FFD23C','#B26BFF','#3CD7FF','#FF8A1F'];
+function renderSw(){ $('t-sw').innerHTML=SW.map(c=>`<div class="swatch ${c===T.accent?'on':''}" style="background:${c}" onclick="T.accent='${c}';renderSw()"></div>`).join(''); }
+renderSw();
+$('t-wordchips').innerHTML=['NO RECOIL','BROKEN','1 VS 5','BEST LOADOUT','NEW META','INSANE','TOO OP','LASER BEAM'].map(w=>`<span class="chip click" onclick="$('t-main').value='${w}'">${w}</span>`).join('');
+const SLOTS={item_image:'Gun picture (card + cut-out)',image:'Background',cutout_image:'Character cut-out (optional)'};
+function renderSlots(){
+  $('t-slots').innerHTML=Object.entries(SLOTS).map(([k,n])=>`<div class="slot">${T[k]?`<img src="${T.prev[k]}">`:'<div style="width:84px;height:52px;border-radius:8px;background:#0a0f0c;display:grid;place-items:center" class="muted">—</div>'}
+    <div><b>${n}</b><div class="muted small">${T[k]?'set':'not set'+(k==='image'?' (uses the gun picture)':'')}</div></div>
+    ${T[k]?`<button class="ghost x" onclick="T['${k}']=null;renderSlots()">✕</button>`:''}</div>`).join(''); }
+renderSlots();
+const FACES={hype:'😄 Hype',shocked:'😲 Shocked',laugh:'😂 Laugh',idle:'🙂 Calm'};
+T.face='hype'; T.styles=[];
+function renderFaces(){ $('t-face').innerHTML=Object.entries(FACES).map(([k,n])=>`<span class="chip click ${T.face===k?'ok':''}" onclick="T.face='${k}';renderFaces()">${n}</span>`).join(''); }
+renderFaces();
+const STY={showcase:'Mythic showcase',holding:'Holding the gun',hero:'Hero close-up',number:'Big number',card:'Item card',split:'Split panel',loadout:'Loadout',vertical:'Shorts 9:16'};
+function renderStyles(){ $('t-styles').innerHTML=Object.entries(STY).map(([k,n])=>`<span class="chip click ${T.styles.includes(k)?'ok':''}" onclick="T.styles=T.styles.includes('${k}')?T.styles.filter(x=>x!=='${k}'):[...T.styles,'${k}'];renderStyles()">${n}</span>`).join(''); }
+renderStyles();
+async function loadMyGuns(){ try{ const j=await api('/api/thumbs/guns');
+  $('t-myguns').innerHTML=j.guns.length?`<div class="muted small" style="margin-bottom:6px">My guns (click to use):</div><div class="row" style="flex-wrap:wrap">${j.guns.map(g=>`<button onclick="pickMyGun('${g.file}','${esc(g.name)}')">🔫 ${esc(g.name)}</button>`).join('')}</div>`:''; }catch(e){} }
+async function pickMyGun(file,name){ const j=await api('/api/thumbs/gun-pick',{file}); T.item_image=j.token; T.prev.item_image='/studio/'+j.token; T.item_kind='upload';
+  if(!$('t-gun').value) $('t-gun').value=name.split(' ').slice(0,2).join(' '); renderSlots(); }
+let TGT=null;  // the video this thumbnail is for (from "Change thumbnail" on a video)
+function thumbFor(run,file,gun){ TGT={run,file}; location.hash='#thumbs';
+  $('t-target').style.display=''; $('t-target').innerHTML=`🎯 Making a thumbnail for <b>${esc(file)}</b> (${esc(run)}). Press <b>✔ Use</b> under the one you like.${file.startsWith('short')?' Tip: tick <b>Shorts 9:16</b>.':''} <a href="#" onclick="TGT=null;this.parentNode.style.display='none';return false">cancel</a>`;
+  if(gun && !$('t-gun').value) $('t-gun').value=gun; loadMyGuns(); }
+loadMyGuns();
+let found=[];
+async function findGun(quiet){
+  const g=$('t-gun').value.trim(); if(!g){ if(!quiet) alert('Type the gun name'); return; }
+  if(T.gun_for && T.gun_for!==g.toLowerCase()){ T.image=T.item_image=null; T.prev={}; renderSlots(); }  // new gun: new pictures
+  T.gun_for=g.toLowerCase();
+  $('t-found').innerHTML='<span class="muted">Searching…</span>';
+  try{ const j=await api('/api/thumbs/search',{gun:g}); found=j.results;
+    if(!found.length){ $('t-found').innerHTML='<div class="note warn small">No pictures found for that name. Check the spelling, or upload your own screenshot of the gun.</div>'; return; }
+    renderFound();
+    if(j.auto.item) await setFromWeb(j.auto.item.url,'item_image',j.auto.item.kind);
+    if(j.auto.background) await setFromWeb(j.auto.background.url,'image',j.auto.background.kind);
+  }catch(e){ $('t-found').innerHTML=`<div class="note bad small">${esc(e.message)}</div>`; } }
+function renderFound(){
+  $('t-found').innerHTML=`<div class="muted small" style="margin-bottom:6px">Click <b>GUN</b> or <b>BG</b> to use a picture:</div><div class="imgpick">`+
+    found.map((r,i)=>{ const px='/api/thumbs/proxy?url='+encodeURIComponent(r.url);
+      return `<div class="it"><img src="${px}" loading="lazy" onclick="bigImg('${px}')"><span class="k">${r.kind==='model'?'clean render':r.kind}</span>
+      <div class="use"><span class="${T.src_item_image===r.url?'on':''}" onclick="setFromWeb('${r.url}','item_image','${r.kind}')">GUN</span>
+      <span class="${T.src_image===r.url?'on':''}" onclick="setFromWeb('${r.url}','image','${r.kind}')">BG</span></div></div>`; }).join('')+'</div>'; }
+async function setFromWeb(url,slot,kind){ const j=await api('/api/thumbs/fetch',{url}); T[slot]=j.token; T.prev[slot]='/studio/'+j.token; T['src_'+slot]=url;
+  if(slot==='item_image') T.item_kind=kind||'upload'; renderSlots(); renderFound(); }
+let uplSlot='item_image';
+function upl(slot){ uplSlot=slot; $('t-file').click(); }
+async function doUpload(inp){ const f=inp.files[0]; if(!f) return; const fd=new FormData(); fd.append('file',f);
+  if(uplSlot==='item_image' && $('t-gun').value.trim()) fd.append('save_gun',$('t-gun').value.trim());
+  const r=await fetch('/api/thumbs/upload',{method:'POST',body:fd}); const j=await r.json(); inp.value='';
+  if(!r.ok) return alert(j.error); T[uplSlot]=j.token; T.prev[uplSlot]='/studio/'+j.token; if(uplSlot==='item_image') T.item_kind='upload'; renderSlots(); loadMyGuns(); }
+async function framesFromRecording(){
+  let path=picked[0]?.path || S?.recent_clips?.[0]?.path;
+  const j0=await api('/api/pick-file',{}).catch(()=>null); if(j0&&j0.files.length) path=j0.files[0].path;
+  if(!path) return;
+  $('t-frames').innerHTML='<span class="muted">Finding the best frames in your recording…</span>';
+  try{ const j=await api('/api/thumbs/frames',{path});
+    $('t-frames').innerHTML=`<div class="muted small" style="margin-bottom:6px">Click a frame to use it as the background:</div><div class="imgpick">`+
+      j.tokens.map(t=>`<div class="it" onclick="T.image='${t}';T.prev.image='/studio/${t}';renderSlots()"><img src="/studio/${t}" style="object-fit:cover"></div>`).join('')+'</div>';
+  }catch(e){ $('t-frames').innerHTML=`<div class="note bad small">${esc(e.message)}</div>`; } }
+async function makeThumbs(){
+  const b=$('t-make'); if(b.disabled) return;
+  if(!$('t-gun').value.trim() && !T.image && !T.item_image) return alert('Type the gun you used (for example AK117).');
+  b.disabled=true; b.textContent='Finding the gun picture…';
+  try{
+    const g=$('t-gun').value.trim().toLowerCase();
+    if((!T.image && !T.item_image) || (g && T.gun_for && T.gun_for!==g)){ await findGun(true); }
+    if(!T.image && !T.item_image){ alert("I couldn't find a picture of \""+$('t-gun').value+"\". Check the spelling, or open More options -> ⬆ My gun screenshot."); return; }
+    b.textContent='Making… (about 20 s)';
+    const j=await api('/api/thumbs/make',{main_text:$('t-main').value,gun:$('t-gun').value,tag:$('t-tag').value,rarity:$('t-rarity').value,
+      bullets:$('t-bul').value,accent:T.accent,image:T.image,item_image:T.item_image,cutout_image:T.cutout_image,item_kind:T.item_kind,
+      styles:T.styles,avatar_face:T.face});
+    const vids=(S.runs||[]).flatMap(r=>r.videos.map(v=>({run:r.name,file:v.file})));
+    $('t-results').innerHTML=`<div class="results">${j.thumbs.map(t=>`<div class="res"><img src="${t.url}" onclick="bigImg('${t.url}')">
+      <div class="meta"><b>${esc(t.style)}</b><span class="spacer"></span><a href="${t.url}" download><button>⬇ Save</button></a>
+      ${TGT?`<button class="go" onclick="useThumb('${t.file}','${TGT.run}','${TGT.file}')">✔ Use</button>`:
+        vids.length?`<select style="width:auto" onchange="if(this.value){const [r,f]=this.value.split('|');useThumb('${t.file}',r,f)}"><option value="">Use for video…</option>${vids.map(v=>`<option value="${v.run}|${v.file}">${esc(v.file)} · ${esc(v.run)}</option>`).join('')}</select>`:''}</div></div>`).join('')}</div>
+      <div class="panel" style="margin-top:16px"><label class="t">How they look on a phone (real size in the YouTube app)</label>
+      <div class="phones">${j.thumbs.map(t=>`<img src="${t.url}">`).join('')}</div></div>
+      <div class="muted small" style="margin-top:8px">Saved in output/thumbnails/${esc(j.folder)}</div>`;
+  }catch(e){ alert(e.message); } finally{ b.disabled=false; b.textContent='✨ Make 4 thumbnails'; } }
+function bigImg(u){ $('modal-body').innerHTML=`<img src="${u}">`; $('modal').classList.add('on'); }
+async function useThumb(file,run,video){ const j=await post('/api/thumbs/use',{file,run,video}); alert(j.msg||'Done'); }
+
+/* ---------------- library ---------------- */
+function ed(k,f,v){ (edits[k]||={})[f]=v; }
+function val(k,f,d){ return edits[k]?.[f]??d; }
+function findV(run,file){ return S.runs.find(r=>r.name===run).videos.find(v=>v.file===file); }
+function upload(run,file,mode,quiet){ const k=run+'/'+file,v=findV(run,file);
+  if(mode==='public'&&!confirm('Upload and make it PUBLIC right now?')) return;
+  post('/api/upload',{run,file,mode,title:val(k,'title',v.info.title),description:val(k,'desc',v.info.description),
+    tags:val(k,'tags',(v.info.tags||[]).join(', ')),publish_at:mode==='schedule'?val(k,'when',v.suggested):null,
+    time_set_by_me:!!(edits[k]&&edits[k].when)}); }
+function copyText(run,file){ const k=run+'/'+file,v=findV(run,file);
+  navigator.clipboard.writeText(`${val(k,'title',v.info.title)}\n\n${val(k,'desc',v.info.description)}\n\nTAGS: ${val(k,'tags',(v.info.tags||[]).join(', '))}`)
+    .then(()=>alert('Title + description + tags copied. Upload in YouTube Studio, then click "I uploaded it".')); }
+function copyIG(run,file){ const v=findV(run,file);
+  navigator.clipboard.writeText(v.info.instagram||v.info.title||'')
+    .then(()=>{ window.open('https://www.instagram.com/','_blank');
+      alert('Instagram caption copied. On Instagram: + Create -> Post -> choose this video ('+file+', in the 📂 Folder) -> it becomes a Reel -> paste the caption -> Share.'); }); }
+function copyPin(run,file){ const v=findV(run,file), st=v.status||{};
+  const txt=v.info.pin_comment||'Rate this clip 1-10 👇';
+  navigator.clipboard.writeText(txt).then(()=>{ if(st.url) window.open(st.url,'_blank');
+    alert('Comment copied:\n\n'+txt+'\n\nOn the video: paste it as a comment, then ⋮ (3 dots) on your comment -> Pin.\nQuestions in a pinned comment get people replying, and replies push the video to more people.'); }); }
+const DONE=['scheduled','public','private','manual'];
+function card(run,v){
+  const k=run+'/'+v.file, st=v.status||{}, s=st.state||''; v._k=k;
+  const busy=s==='uploading'||s==='queued', done=DONE.includes(s), failed=s==='failed', yc=S.youtube.connected;
+  const sn=v.info.series?`<span class="chip on">#${v.info.series}</span>`:'';
+  let state='';
+  if(s==='scheduled') state=`<div class="vstate ok">✅ Uploaded · goes live ${fmtLive(st.publish_at)}${st.url?` · <a href="${st.url}" target="_blank">open</a>`:''}</div>`;
+  else if(s==='public') state=`<div class="vstate ok">✅ Live on YouTube${st.url?` · <a href="${st.url}" target="_blank">open</a>`:''}</div>`;
+  else if(s==='private') state=`<div class="vstate ok">🔒 Uploaded as private${st.url?` · <a href="${st.url}" target="_blank">open</a>`:''}</div>`;
+  else if(s==='manual') state=`<div class="vstate ok">📝 You uploaded this one yourself</div>`;
+  if(st.youtube_id&&['scheduled','private','public'].includes(s)){
+    const hrs=st.uploaded_at?(Date.now()/1000-st.uploaded_at)/3600:0;
+    if(st.yt==='ready') state+=`<div class="muted small">✅ Ready on YouTube (processed)</div>`;
+    else if(st.yt==='failed'||st.yt==='gone'||(st.yt==='processing'&&hrs>(v.kind==='short'?1:2)))
+      state+=`<div class="note bad small" style="margin:4px 0 8px">⚠ ${st.yt==='gone'?'This video is no longer on YouTube.':st.yt==='failed'?'YouTube could not process this video.':'YouTube has not started processing it after '+(hrs<2?Math.round(hrs*60)+' min':Math.floor(hrs)+' hours')+'. The Studio uploads a new copy by itself.'}
+        <button class="go" style="margin-left:8px" onclick="reupload('${run}','${v.file}')">↻ Upload again</button></div>`;
+    else state+=`<div class="muted small">⏳ YouTube is still processing it (normally a few minutes). Checked every 10 min - if it gets stuck, the Studio uploads it again by itself.</div>`;
+  }
+  else if(s==='queued') state=`<div class="vstate wait">⏳ Waiting - the other video is uploading first</div>`;
+  else if(s==='uploading') state=`<div class="vstate wait">⬆ Uploading ${st.progress||0}% - you can keep using the app</div><div class="bar"><i style="width:${st.progress||0}%"></i></div>`;
+  else if(failed) state=`<div class="note bad small" style="margin:6px 0 10px">Upload didn't finish: ${esc(st.error)}</div>`;
+  const opts=(v.info.title_options||[]).map(t=>`<option value="${esc(t)}">`).join('');
+  const when=(val(k,'when',v.suggested)||'');
+  const mainBtn = done||busy ? '' : !yc||S.youtube.expired
+    ? `<button class="go big" style="width:100%" onclick="post('/api/youtube/connect',{})">🔗 ${yc?'Reconnect':'Connect'} YouTube to upload</button>`
+    : `<button class="go big" style="width:100%" onclick="upload('${run}','${v.file}','schedule')">${failed?'↻ Try again':'⬆ Upload & schedule'}</button>${when&&!failed?`<div class="muted small" style="text-align:center;margin-top:6px">⏰ Goes live <b>${esc(fmtLive(when))}</b></div>`:''}`;
+  return `<div class="card"><div class="row"><span class="badge ${v.kind}">${v.kind==='long'?'Full video':'Short'}</span>${sn}
+    <span class="spacer"></span><span class="muted small">${esc(v.file)}</span></div>
+    ${state}
+    <video controls preload="metadata" ${v.thumb?`poster="/media/${run}/${v.thumb}"`:''} src="/media/${run}/${v.file}#t=1.5"></video>
+    ${v.thumbs&&v.thumbs.length>1?`<label class="t">Thumbnail (click to choose${done?' - changes it on YouTube too':''})</label><div class="thumbs ${v.kind==='short'?'tall':''}">${v.thumbs.map(t=>`<img src="/media/${run}/${t}" class="${t===v.thumb?'sel':''}" ondblclick="bigImg(this.src)" onclick="post('/api/thumb',{run:'${run}',file:'${v.file}',thumb:'${t}'})">`).join('')}</div>`:''}
+    ${done?`<div style="font-weight:600;margin:8px 0">${esc(st.title||v.info.title)}</div>`
+      :`<label class="t">Title</label><input list="o-${esc(k)}" value="${esc(val(k,'title',st.title||v.info.title))}" oninput="ed('${k}','title',this.value)" maxlength="100"><datalist id="o-${esc(k)}">${opts}</datalist>`}
+    <div style="margin-top:12px">${mainBtn}</div>
+    ${done?`<div class="row" style="margin-top:6px"><button class="go" onclick="copyPin('${run}','${v.file}')">💬 Pin comment</button>${v.kind==='short'?`<button onclick="copyIG('${run}','${v.file}')">📸 Instagram</button>`:''}</div>`:''}
+    <details class="more"><summary>More options</summary><div class="stack" style="gap:8px;margin-top:10px">
+      ${done||busy?'':`<label class="t">Description</label><textarea oninput="ed('${k}','desc',this.value)">${esc(val(k,'desc',v.info.description))}</textarea>
+      <label class="t">Tags</label><input value="${esc(val(k,'tags',(v.info.tags||[]).join(', ')))}" oninput="ed('${k}','tags',this.value)">
+      <label class="t">Goes live at (India time)</label><input type="datetime-local" value="${esc(when)}" oninput="ed('${k}','when',this.value)">
+      <div class="row"><button ${!yc?'disabled':''} onclick="upload('${run}','${v.file}','private')">Upload as private (no schedule)</button>
+        <button onclick="copyText('${run}','${v.file}')">📋 Copy text (upload by hand)</button>
+        <button onclick="post('/api/mark',{run:'${run}',file:'${v.file}',state:'manual',publish_at:val('${k}','when','${v.suggested}')})">I uploaded it by hand</button></div>`}
+      <div class="row">${!done&&v.kind==='short'?`<button onclick="copyIG('${run}','${v.file}')">📸 Instagram</button>`:''}
+        <button onclick="thumbFor('${run}','${v.file}','${esc(v.info.gun||'')}')">🎨 Make a new thumbnail</button>
+        <button onclick="post('/api/open-folder',{run:'${run}'})">📂 Open folder</button>
+        <span class="spacer"></span><button class="ghost" onclick="delVideo('${run}','${v.file}')">🗑 Delete from this PC</button></div>
+    </div></details>
+  </div>`; }
+async function finishRun(run){ const r=S.runs.find(x=>x.name===run);
+  const recs=(r.recordings||[]).map(x=>'• recording '+x.name+' ('+x.gb+' GB)').join('\n')||'• (the recording is already gone)';
+  if(!confirm('All videos are on YouTube. Delete from this PC:\n\n'+recs+'\n• the made videos in this folder ('+r.gb+' GB)\n\nYour videos on YouTube stay. Continue?')) return;
+  document.querySelectorAll('video').forEach(x=>{ if(x.src.includes(`/media/${run}/`)){ x.pause(); x.removeAttribute('src'); x.load(); } });
+  try{ const j=await api('/api/run/finish',{run}); sig=''; await refresh(); alert('Done ✅ Freed '+j.freed_gb+' GB. Ready for the next recording!'); }catch(e){ alert(e.message); } }
+async function reupload(run,file){
+  if(!confirm('Delete the stuck copy on YouTube and upload this video again?\n(Same title, same go-live time.)')) return;
+  try{ await api('/api/reupload',{run,file}); sig=''; refresh(); }catch(e){ alert(e.message); } }
+async function uploadAll(run){
+  const r=S.runs.find(x=>x.name===run); const todo=r.videos.filter(v=>!DONE.includes(v.status?.state)&&!['uploading','queued'].includes(v.status?.state));
+  if(!todo.length) return;
+  if(!confirm('Upload and schedule these '+todo.length+' videos?\n\n'+todo.map(v=>'• '+(val(run+'/'+v.file,'title',v.info.title))+'\n   goes live '+fmtLive(val(run+'/'+v.file,'when',v.suggested))).join('\n'))) return;
+  for(const v of todo) upload(run,v.file,'schedule',true);
+}
+async function delVideo(run,file){ if(!confirm(`Delete ${file} for good?
+(It is removed from this PC. Videos already on YouTube stay there.)`)) return;
+  document.querySelectorAll('video').forEach(x=>{ if(x.src.includes(`/media/${run}/${file}`)){ x.pause(); x.removeAttribute('src'); x.load(); } });
+  await post('/api/delete',{run,file}); }
+async function delRun(run){ if(!confirm(`Delete the whole folder ${run} and every video in it?
+(Removed from this PC. Videos already on YouTube stay there.)`)) return;
+  document.querySelectorAll('video').forEach(x=>{ if(x.src.includes(`/media/${run}/`)){ x.pause(); x.removeAttribute('src'); x.load(); } });
+  await post('/api/delete',{run}); }
+function renderRuns(){
+  $('runs').innerHTML = S.runs.length ? S.runs.map(r=>{ const left=r.videos.filter(v=>!DONE.includes(v.status?.state)&&!['uploading','queued'].includes(v.status?.state)).length;
+    return `<div style="margin-bottom:26px"><div class="row" style="margin-bottom:12px"><h3 class="muted" style="margin:0">📁 ${esc(r.name.replace(/_/g,' '))}</h3>
+    <span class="spacer"></span>${left>1&&S.youtube.connected?`<button class="go" onclick="uploadAll('${r.name}')">⬆ Upload & schedule all ${left}</button>`:''}
+    ${left===0&&!(S.plans||[]).some(p=>p.run===r.name)&&!allReady(r)?`<span class="chip">⏳ waiting for YouTube to finish processing</span>`:''}
+    ${left===0&&!(S.plans||[]).some(p=>p.run===r.name)&&allReady(r)?`<span class="chip on">✅ all on YouTube</span><button class="go" onclick="finishRun('${r.name}')">🧹 Finish: free up ${(r.gb+(r.recordings||[]).reduce((a,x)=>a+x.gb,0)).toFixed(1)} GB</button>`:''}
+    <button class="ghost" onclick="delRun('${r.name}')">🗑 Delete folder</button></div>
+    <div class="cards">${r.videos.map(v=>card(r.name,v)).join('')}</div></div>`; }).join('')
+    : `<div class="empty"><div><div style="font-size:46px">🎬</div><h2>NO VIDEOS YET</h2><p>Go to <a href="#upload">Upload video</a> to make your first ones.</p></div></div>`; }
+
+/* ---------------- channel + settings ---------------- */
+function renderYT(){
+  const y=S.youtube; $('expired').style.display=y.expired&&!y.connecting?'':'none'; $('ytchip').textContent=y.connected?`YouTube: ${y.channel?.title||'connected'}`:'YouTube: not connected'; $('ytchip').classList.toggle('ok',y.connected);
+  let h='';
+  if(!y.configured) h=`<div class="note">To upload straight from here, do the one-time free setup in <b>README.md → "Connect YouTube"</b>.
+    Until then, use <b>📋 Copy text</b> on a video and upload it in YouTube Studio.</div>`;
+  else if(!y.connected) h=`<button class="go" ${y.connecting?'disabled':''} onclick="post('/api/youtube/connect',{})">${y.connecting?'Waiting for Google sign-in…':'🔗 Connect my YouTube channel'}</button>`;
+  else if(y.channel){ const c=y.channel, s=c.summary||{short:{},long:{},top:[],tips:[]};
+    const ago=d=>d==null?'never':(d<1?'today':`${Math.round(d)} day${Math.round(d)==1?'':'s'} ago`);
+    const kindCard=(k,label)=>{const x=s[k]||{};return `<div class="stat"><b>${x.count||0}</b>${label}<div class="muted small">👁 ${fmtN(x.views||0)} total · ~${fmtN(x.avg||0)} each<br>last one: ${ago(x.last_days)}</div></div>`;};
+    h=`<div class="stats"><div class="stat"><b>${fmtN(c.subscribers)}</b>subscribers</div><div class="stat"><b>${fmtN(c.views)}</b>views</div><div class="stat"><b>${c.video_count}</b>videos</div><div class="stat"><b>${s.week_uploads||0}</b>posted this week</div></div>
+    <div class="stats">${kindCard('short','Shorts')}${kindCard('long','long videos')}</div>
+    <div class="note" style="margin-bottom:14px"><b>What to do next</b><ul style="margin:6px 0 0 18px">${(s.tips||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
+      <div class="muted small" style="margin-top:6px">How the algorithm works and the growth plan: <b>GROWTH_PLAN.md</b> in the Video Maker folder.</div></div>
+    ${s.top&&s.top.length?`<h3 class="muted" style="margin:10px 0">🏆 Top videos</h3><ol style="margin:0 0 14px 20px">${s.top.map(v=>`<li><a href="https://youtu.be/${v.id}" target="_blank">${esc(v.title)}</a> <span class="muted small">(${v.kind==='short'?'Short':'video'}, 👁 ${fmtN(v.views)})</span></li>`).join('')}</ol>`:''}
+    <h3 class="muted" style="margin:10px 0">All recent uploads</h3>
+    <div class="ytgrid">${c.videos.map(v=>`<a class="ytv" href="https://youtu.be/${v.id}" target="_blank"><img src="${v.thumb}"><div><b>${esc(v.title)}</b><br>
+      <span class="muted">${v.kind==='short'?'📱 Short':'🎬 Video'} · ${ago(v.age_days)}${v.privacy!=='public'?` · 🔒 ${esc(v.privacy)}`:''}</span><br>
+      <span class="muted">👁 ${fmtN(v.views)} · 👍 ${fmtN(v.likes)} · 💬 ${fmtN(v.comments)} · ${v.engagement}% engage</span></div></a>`).join('')||'<span class="muted">No uploads yet.</span>'}</div>
+    <div class="row" style="margin-top:12px"><button onclick="post('/api/youtube/disconnect',{})">Disconnect</button></div>`; }
+  else if(y.loading||!y.error) h='<span class="muted">Loading channel…</span>';
+  else h=/sign-in/i.test(y.error)?`<button class="go" onclick="post('/api/youtube/connect',{})">🔗 Reconnect YouTube</button>`:'<span class="muted">Channel stats will appear when YouTube answers.</span>';
+  if(y.error) h+=`<div class="note warn" style="margin-top:10px">⚠ ${esc(y.error)}</div>`;
+  $('yt').innerHTML=h; }
+function openSettings(){ const s=S.settings;
+  $('modal-body').innerHTML=`<h2>SETTINGS</h2><div class="stack" style="margin-top:14px">
+    <label class="tog"><input type="checkbox" ${s.safe_mode?'':'checked'} onchange="saveSet({safe_mode:!this.checked})"><div><b>Use my memes in videos</b><div class="muted small">The green-screen memes from the Memes tab, placed by the app at kills and deaths. Off = only the app's own sounds (zero copyright risk).</div></div></label>
+    <label class="tog"><input type="checkbox" ${s.auto_upload?'checked':''} onchange="saveSet({auto_upload:this.checked})"><div><b>Upload by itself after making</b><div class="muted small">Every new video is uploaded and scheduled at the best time without asking. Off = you press "Upload & schedule".</div></div></label>
+    <div class="muted small">More settings (post times, series name...) are in <b>config.yaml</b> in the Video Maker folder - see README.</div>
+  </div>`; $('modal').classList.add('on'); }
+
+/* ---------------- refresh loop ---------------- */
+async function refresh(){
+  // never let one slow/failed call freeze the page: 15 s limit, errors shown, next tick tries again
+  const wantYT=Date.now()-ytLoaded>60000; let next;
+  try{ const ctl=new AbortController(), to=setTimeout(()=>ctl.abort(),15000);
+    next=await (await fetch('/api/state'+(wantYT?'?yt=1':''),{signal:ctl.signal})).json(); clearTimeout(to);
+    downCount=0; $('offline').style.display='none'; }
+  catch(e){ downCount++; if(downCount>=4) $('offline').style.display=''; return; }  // only after ~10 s, never a pop-up
+  if(pageStamp&&next.stamp&&next.stamp!==pageStamp){ location.reload(); return; }  // Studio updated: load the new page
+  pageStamp=next.stamp;
+  if(wantYT) ytLoaded=Date.now();
+  S=next;
+  for(const [n,f] of [['recent',renderRecent],['job',renderJob],['yt',renderYT],['next',renderNext],['flow',renderFlow]]){ try{ f(); }catch(e){ console.error(n,e); } }
+  const nsig=JSON.stringify(S.runs.map(r=>[r.name,r.videos.map(v=>[v.file,v.status,v.suggested,v.thumb])]))+S.youtube.connected;
+  const typing=document.activeElement&&['INPUT','TEXTAREA'].includes(document.activeElement.tagName)&&document.activeElement.closest('.card');
+  const playing=[...document.querySelectorAll('#runs video')].some(v=>!v.paused);
+  if(nsig!==sig&&!typing&&!playing){ sig=nsig; try{ renderRuns(); }catch(e){ console.error('runs',e); } }
+}
+route(); refresh();
+setInterval(()=>{ const busy=!S||downCount>0||(S.job.running||S.youtube.connecting||S.youtube.loading||S.runs.some(r=>r.videos.some(v=>['uploading','queued'].includes(v.status?.state)))); if(busy||Date.now()%15000<3000) refresh(); },2500);
+</script>
+<footer style="text-align:center;padding:22px 10px 30px;color:#8aa;font-size:13px;line-height:1.9">
+  <img src="https://www.gstatic.com/youtube/img/branding/youtubelogo/svg/youtubelogo.svg" alt="YouTube" style="height:14px;vertical-align:-2px;margin-right:6px;filter:brightness(1.6)">
+  Pageon Studio uses <b>YouTube API Services</b> ·
+  <a href="https://www.youtube.com/t/terms" target="_blank">YouTube Terms of Service</a> ·
+  <a href="https://policies.google.com/privacy" target="_blank">Google Privacy Policy</a> ·
+  <a href="/privacy" target="_blank">Pageon Studio Privacy Policy</a> ·
+  <a href="/terms" target="_blank">Pageon Studio Terms</a> ·
+  <a href="https://myaccount.google.com/permissions" target="_blank">Remove Pageon Studio's access to your Google account</a>
+</footer>
+</body>
+</html>

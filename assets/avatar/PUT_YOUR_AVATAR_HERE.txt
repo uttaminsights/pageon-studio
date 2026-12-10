@@ -1,0 +1,10 @@
+Put your anime avatar pictures in this folder (same character, same size and framing for all):
+
+  idle.png     normal face          (needed)
+  talk.png     mouth open
+  hype.png     excited / big smile  (kills, multi-kills)
+  shocked.png  surprised, mouth "O" (deaths, fails)
+  laugh.png    laughing             (funny moments, memes)
+
+PNG with a transparent background is best. A normal picture with a background works too
+(it is shown in a rounded green frame). Pageon Studio uses them in every Short and thumbnail.

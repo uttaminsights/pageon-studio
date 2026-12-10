@@ -1,0 +1,36 @@
+# --- secrets / sign-in (never upload) ---
+youtube_client_secret.json
+youtube_token.json
+browser-profile/
+*.token
+.env
+
+# --- your videos and work files ---
+input/
+output/
+work/
+*.mp4
+*.mkv
+*.mov
+
+# --- personal history / settings ---
+series.json
+thumb_history.json
+meme_history.json
+dashboard_settings.json
+YOUTUBE_APPROVAL_FORM.md
+youtube_approval_evidence/
+
+# --- other people's content (memes, music, game art) ---
+MEMES/
+assets/memes/
+assets/music/
+assets/starter_pack/
+assets/guns/
+assets/avatar/original/
+
+# --- system ---
+__pycache__/
+*.pyc
+*.lnk
+.vscode/
