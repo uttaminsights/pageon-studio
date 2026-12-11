@@ -386,7 +386,8 @@ function fmtLive(s){ if(!s) return ''; const d=new Date(s);
   let us=''; try{ us=d.toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',hour:'numeric',minute:'2-digit',hour12:true}); }catch(e){}
   let who=''; try{ const ny=+d.toLocaleString('en-US',{timeZone:'America/New_York',hour:'numeric',hour12:false});
     const inh=+d.toLocaleString('en-US',{timeZone:'Asia/Kolkata',hour:'numeric',hour12:false});
-    who = ny>=11&&ny<=23 ? ' 🇺🇸' : (inh>=17&&inh<=23 ? ' 🇮🇳 India prime time' : ''); }catch(e){}
+    // same best hours as the scheduler: US evening (6-10 PM New York) or India prime time (7-11 PM)
+    who = ny>=18&&ny<=22 ? ' 🇺🇸 US evening' : (inh>=19&&inh<=23 ? ' 🇮🇳 India prime time' : ''); }catch(e){}
   return `${ind} India`+(us?` · ${us} New York`:'')+who; }
 const fmtT=s=>s?new Date(s).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
 const mmss=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
