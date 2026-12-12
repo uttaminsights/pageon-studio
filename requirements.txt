@@ -11,3 +11,5 @@ rembg[cpu]
 playwright
 rapidocr_onnxruntime
 tzdata
+kokoro-onnx      # natural offline voice (intro + Shorts); model files go in assets/voice/
+soundfile
