@@ -100,7 +100,7 @@ Audience → **Publish app** → Confirm. Then the YouTube sign-in no longer exp
 2. **Copy** the video into the **`input`** folder (cable → Apple iPhone → DCIM, or the free **LocalSend** app).
 3. Open **Pageon Studio** → **Make videos from my recording** → **Start** → choose the recording.
    The bar at the top always shows where you are: **① Recording → ② Check the plan → ③ Making → ④ Upload → ⑤ Finish**.
-4. The request box is **already filled in** (*kill montage, 2 shorts, 8 min video*). Change it only if you want
+4. The request box is **already filled in** (*kill montage, 3 shorts, 8 min video*). Change it only if you want
    something else, e.g. *"funny video, 3 shorts, 10 min"*, *"montage, holger 26"*, *"no music"*, *"no memes"*,
    or a structure like *"10 second intro, then 2 minutes of kill montage, then 2 minutes of funny moments"*.
    Press **🔍 Find my best kills**.
@@ -234,3 +234,13 @@ Put no-copyright music (YouTube Audio Library) in `assets/music/` if you want yo
 ## Folders
 
 `input/` your recordings · `output/<date>/` finished videos · `output/thumbnails/` thumbnails · `MEMES/` your memes (skipped in copyright-safe mode) · `assets/` built-in sounds, fonts · `work/` temporary files (safe to delete) · `branding/` logo & banner
+
+## Intro voice (natural, offline)
+
+Pageon's voice in the long-video intro and in Shorts is **Kokoro** (free, Apache-2.0, runs on this PC).
+On a new PC: `pip install kokoro-onnx soundfile`, then put these two files in `assets/voice/`:
+- https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+- https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+
+Change the voice in `config.yaml` -> `long_video.voice` (am_michael, am_adam, am_puck, am_echo...).
+Without these files the videos still work: the intro shows its words on screen, with no voice.

@@ -165,8 +165,9 @@ def _do_upload_now(run: str, file: str, meta: dict, mode: str, publish_at: datet
         try:
             vid = youtube.upload(d / file, meta, publish_at if mode == "schedule" else None, thumb,
                                  on_progress=lambda p: set_status(run, file, progress=p))
-        except Exception:
+        except Exception as e_up:
             # an error at the very end can hide a finished upload: ask YouTube before calling it failed
+            print(f"upload error ({type(e_up).__name__}): {str(e_up)[:300]}")
             time.sleep(5)
             vid = youtube.find_uploaded(meta["title"], (d / file).stat().st_size)
             if not vid:
@@ -182,6 +183,14 @@ def _do_upload_now(run: str, file: str, meta: dict, mode: str, publish_at: datet
             youtube.add_to_playlist(vid, "shorts" if "short" in file else info.get("genre", "funny"))
         except Exception as e:
             print(f"playlist add failed: {e}")
+        # a thumbnail picked WHILE the video was uploading: send that one to YouTube now
+        final = get_status(run).get(file, {}).get("thumb")
+        if final and (d / final).exists() and (d / final) != thumb:
+            try:
+                youtube.set_thumbnail(vid, d / final)
+                print(f"thumbnail changed during upload -> set {final}")
+            except Exception as e3:
+                print(f"thumbnail not set: {e3}")
         state = "scheduled" if mode == "schedule" else "private"
         if mode == "public":
             youtube.set_public(vid)
@@ -613,7 +622,8 @@ def _moment_view(m: dict) -> dict:
             "score": m["score"], "start": m["start"], "end": m["end"], "key": m["key"],
             "source": Path(m["source"]).name, "src": m["source"], "len": round(m["end"] - m["start"], 1),
             "hook": m.get("hook"), "meme": (m.get("meme") or {}).get("text"), "streak": m.get("streak"),
-            "length": m.get("length")}  # a Short's finished length (30 / 45 / 60 s)
+            "length": m.get("length"),  # a Short's finished length (20 / 30 / 45 / 60 s)
+            "caption": m.get("caption"), "kind": m.get("short_kind")}
 
 
 @app.get("/api/plan/<run>")
@@ -628,7 +638,16 @@ def api_plan(run):
                     "moments": [_moment_view(m) for m in plan["moments"]],
                     "spare": [_moment_view(m) for m in plan.get("spare", [])],
                     "shorts": [_moment_view(m) for m in plan["shorts"]], "estimated_seconds": round(est),
-                    "rendered": plan.get("rendered")})
+                    "rendered": plan.get("rendered"), "fx": plan.get("fx") or {},
+                    "intro": plan.get("intro") or {}, "voice_ready": _voice_ready()})
+
+
+def _voice_ready() -> bool:
+    try:
+        from . import voice
+        return voice.available()
+    except Exception:
+        return False
 
 
 @app.post("/api/plan/<run>")
@@ -638,6 +657,15 @@ def api_plan_update(run):
     p = _plan_path(run)
     plan = youtube.load_json(p, {})
     every = {m["id"]: m for m in plan["moments"] + plan.get("spare", []) + plan["shorts"]}
+    if isinstance(b.get("intro_script"), str) and plan.get("intro") is not None:  # your own intro words
+        plan["intro"]["script"] = b["intro_script"].strip()[:400]
+    for sid, text in (b.get("caption") or {}).items():  # a Short's caption, changed by you
+        for sm in plan["shorts"]:
+            if sm.get("id") == sid:
+                sm["caption"] = str(text).strip()[:90]
+    for k, on in (b.get("fx") or {}).items():  # editing style switches (speed ramps, replay...)
+        if k in (plan.get("fx") or {}):
+            plan["fx"][k]["on"] = bool(on)
     for mid, on in (b.get("use") or {}).items():
         if mid in every:
             every[mid]["use"] = bool(on)

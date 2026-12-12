@@ -1,13 +1,14 @@
 """The editor's brain for memes: decides WHERE a meme goes and WHICH one, like a channel's video editor.
 
-Rules (what good CODM meme edits do, without hurting watch time):
-  Shorts   - at most ONE meme, right after a kill that is not in the first 3 s and not in the last 4 s
-             (the end card lives there). It appears in the TOP PANEL (in place of your avatar) for ~2 s with its
-             sound, while the gameplay keeps running underneath - no pause, the Short keeps its exact length.
-  Long     - a meme over the live gameplay (green removed, bottom-right corner, with its sound) at the right
-             moments: your death -> a "fail" meme, a multi-kill (2+ kills in 4 s) -> a "multikill" meme,
-             otherwise a kill -> "reaction"/"hype". At most one every ~60 s, never in the first 15 s or
-             the last 20 s.
+A meme is a punchline, so it goes only on a moment that surprises the viewer (videomaker/memebrain.py finds
+them: died right after a streak, a Long Shot, a revenge kill, a 3-kills-in-3-seconds burst...). Rare moments
+score higher. Nothing special in a stretch of video = no meme there; a crazy match can get several.
+  Shorts   - 0-2 memes in the TOP PANEL (in place of your avatar), only on a moment that scores high enough,
+             never in the first 3 s (the hook) or the last 4.5 s (end card). Gameplay keeps running.
+  Long     - memes over the live gameplay (green removed, bottom-right corner, with sound) on the best
+             moments only, at least 30 s apart, never in the first 15 s or the last 20 s.
+  Which    - each kind of moment has its own feeling (irony, "HOW?", payback, flex...) and prefers memes
+             whose title fits it (Coffin Dance on a death after a streak, "WHAT?" on a long shot...).
   Variety  - never the same meme twice in one video; memes used in recent videos are avoided
              (meme_history.json in the Video Maker folder).
 Uses the green-screen memes in MEMES/<mood>/gs_*.mp4 (Memes tab). If there are none, nothing changes.
@@ -47,6 +48,7 @@ class MemeEditor:
                     {"src": str(f), "key": meta.get("key", "0x00FF00"), "dur": dur, "audio": audio,
                      "name": f.name, "title": meta.get("title", f.stem)})
         self.used: set[str] = set()
+        self.moments: list[dict] = []  # meme-worthy moments (memebrain.find), set by the builder
         try:
             self.recent = json.loads(HISTORY.read_text(encoding="utf-8"))[-15:]
         except Exception:
@@ -56,12 +58,14 @@ class MemeEditor:
     def available(self) -> bool:
         return any(self.by_mood.values())
 
-    def pick(self, mood: str) -> dict | None:
+    def pick(self, mood: str, words: list[str] | None = None) -> dict | None:
         order = {"fail": ["fail", "reaction"], "multikill": ["multikill", "hype"], "hype": ["hype", "multikill"],
                  "reaction": ["reaction", "fail", "hype"]}.get(mood, [mood])
         for md in order:
             pool = [m for m in self.by_mood.get(md, []) if m["name"] not in self.used]
             fresh = [m for m in pool if m["name"] not in self.recent] or pool
+            fit = [m for m in fresh if any(w in m["title"].lower() for w in (words or []))]
+            fresh = fit or fresh
             if fresh:
                 m = self.rng.choice(fresh)
                 self.used.add(m["name"])
@@ -104,7 +108,51 @@ class MemeEditor:
                 left -= use
             j, at = j + 1, 0.0
 
+    @staticmethod
+    def _video_time(pieces: list[dict], fps: int, src: str, t: float):
+        """Where a moment of the recording (source seconds) lands in the finished video, if it is shown."""
+        cum = 0.0
+        for i, p in enumerate(pieces):
+            dur = max(round(p["dur"] * fps) / fps, 2 / fps)
+            sp = p.get("speed", 1.0)
+            if p.get("kind") == "clip" and p.get("src") == src and p["start"] <= t < p["start"] + dur * sp:
+                lt = (t - p["start"]) / sp
+                return cum + lt, i, lt
+            cum += dur
+        return None
+
+    def _best(self, pieces, fps, lo, hi, gap, cap, min_score, skip_slowmo):
+        """The highest-scoring meme moments shown between lo and hi s, at least gap s apart."""
+        found = []
+        for m in self.moments:
+            hit = self._video_time(pieces, fps, m["src"], m["t"])
+            if not hit or m["score"] < min_score:
+                continue
+            t, i, lt = hit
+            if not (lo <= t <= hi) or (skip_slowmo and pieces[i].get("speed", 1) != 1):
+                continue
+            found.append((m["score"], t, i, lt, m))
+        chosen = []
+        for sc, t, i, lt, m in sorted(found, key=lambda x: -x[0]):
+            if len(chosen) >= cap:
+                break
+            if all(abs(t - c[1]) >= gap for c in chosen):
+                chosen.append((sc, t, i, lt, m))
+        return sorted(chosen, key=lambda c: c[1])
+
     def place_short(self, pieces: list[dict], fps: int, total: float) -> str | None:
+        """0-2 memes in the top panel, only on moments that are really special."""
+        if not getattr(self, "moments", None):
+            return self._place_short_old(pieces, fps, total)
+        got = []
+        for sc, t, i, lt, m in self._best(pieces, fps, 3.0, total - 4.5, 8.0, 2, 2.5, False):
+            meme = self.pick(m["folder"], m["words"])
+            if meme:
+                self._attach(pieces, i, meme, lt + 0.25, "top", 2.2)
+                got.append(f"{t:.0f}s {m['tag']}: {meme['title'][:35]}")
+        return " | ".join(got) or None
+
+    def _place_short_old(self, pieces: list[dict], fps: int, total: float) -> str | None:
         """One meme in the top panel, right after the latest kill that is clear of the hook and the end card."""
         ev = [e for e in self._events(pieces, fps) if e[3] == "kill" and 3.0 <= e[0] <= total - 4.5]
         if not ev:
@@ -118,6 +166,21 @@ class MemeEditor:
         return meme["title"]
 
     def place_long(self, pieces: list[dict], fps: int, every: float = 60.0) -> list[str]:
+        """Memes only on the best moments of the video (about one per 1.5 min at most, none if nothing is special)."""
+        if not getattr(self, "moments", None):
+            return self._place_long_old(pieces, fps, every)
+        total = sum(max(round(p["dur"] * fps) / fps, 2 / fps) for p in pieces)
+        placed = []
+        for sc, t, i, lt, m in self._best(pieces, fps, 15.0, total - 20.0, 30.0, max(1, int(total / 90)), 2.5, True):
+            if pieces[i].get("meme_overlays"):
+                continue
+            meme = self.pick(m["folder"], m["words"])
+            if meme:
+                self._attach(pieces, i, meme, lt + 0.3, "corner", 2.6)
+                placed.append(f"{t:.0f}s {m['tag']} ({sc:.1f}): {meme['title'][:40]}")
+        return placed
+
+    def _place_long_old(self, pieces: list[dict], fps: int, every: float = 60.0) -> list[str]:
         ev = self._events(pieces, fps)
         if not ev:
             return []

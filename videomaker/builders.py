@@ -47,6 +47,24 @@ def music_bpm(path: str) -> float:
         return 110.0
 
 
+def music_beat_offset(path: str, bpm: float) -> float:
+    """Where the first beat of a track falls (seconds, 0..one beat): the strongest phase of its onsets."""
+    try:
+        proc = ff.pipe(["-t", "60", "-i", path, "-ac", "1", "-ar", "11025", "-f", "s16le", "-"])
+        x = np.frombuffer(proc.stdout.read(), dtype=np.int16).astype(np.float32)
+        proc.wait()
+        hop = 110  # 10 ms
+        n = len(x) // hop
+        env = np.sqrt((x[: n * hop].reshape(n, hop) ** 2).mean(axis=1) + 1e-9)
+        onset = np.clip(np.diff(np.log(env)), 0, None)
+        period = 6000.0 / bpm  # in 10 ms steps
+        phases = np.arange(int(period))
+        score = [onset[(np.arange(int(len(onset) / period)) * period + ph).astype(int)].sum() for ph in phases]
+        return float(phases[int(np.argmax(score))] / 100.0)
+    except Exception:
+        return 0.0
+
+
 # ----------------------------------------------------------------------------- piece builders
 
 def _reacts(m: dict, a: float, b: float, speed: float = 1.0) -> list[list]:
@@ -157,7 +175,7 @@ def montage_pieces(m: dict, beat: float, transition: str, overlay=None, first_te
     ov = list(overlay or [])
     pieces = [
         {"kind": "clip", "src": src, "start": a, "dur": (k - slow_pre) - a, "src_volume": 0.8,
-         "texts": ov + list(first_texts or []), "transition": transition},
+         "texts": ov + list(first_texts or []), "transition": transition, "floor": m.get("play_start", 0.0)},
         {"kind": "clip", "src": src, "start": k - slow_pre, "dur": slow_len, "speed": speed, "zoom": "punch",
          "shake": True, "src_volume": 1.0,
          "texts": ov + ([{"text": text, "style": "meme", "t0": 0.6, "t1": slow_len}] if text else []),
@@ -185,8 +203,7 @@ def _faces(pieces: list[dict], label: str) -> list[dict]:
     return pieces
 
 
-INTRO_LINES = ["HEY, I'M PAGEON", "I PLAY CALL OF DUTY MOBILE",
-               "I'M NOT THE BEST... BUT I DO MY BEST", "LIKE + SUBSCRIBE TO SUPPORT THE JOURNEY"]
+INTRO_LINES = ["HEY, I'M PAGEON", "I PLAY CALL OF DUTY MOBILE", "LIKE + SUBSCRIBE TO SUPPORT THE JOURNEY"]
 
 
 def _voice_windows(path: Path) -> tuple[float, list[tuple[float, float]]]:
@@ -211,7 +228,7 @@ def _voice_windows(path: Path) -> tuple[float, list[tuple[float, float]]]:
     return len(x) / 16000, wins
 
 
-def channel_intro(r: Renderer, cfg: dict, frame: Path) -> dict:
+def channel_intro(r: Renderer, cfg: dict, frame: Path, intro: dict | None = None) -> dict:
     """"Hey, I'm Pageon..." - your avatar big on the left, the lines appear one by one on the right.
     With your own recorded voice (assets/intro_voice.m4a / .mp3 / .wav) the avatar's lips move with it;
     without it the intro is text only (no fake AI voice)."""
@@ -220,6 +237,10 @@ def channel_intro(r: Renderer, cfg: dict, frame: Path) -> dict:
     assets = Path(cfg["assets_folder"])
     voice = next((p for ext in (".m4a", ".mp3", ".wav", ".aac", ".mp4")
                   for p in [assets / f"intro_voice{ext}"] if p.exists()), None)
+    if intro and intro.get("script"):  # this video's own intro (introscript.py), spoken by the natural voice
+        from . import voice as tts
+        lines = intro.get("lines") or lines
+        voice = tts.speak(intro["script"], r.work, lv.get("voice", "am_michael"), lv.get("voice_speed", 1.0))
     talk: list[tuple[float, float]] = []
     if voice:
         length, talk = _voice_windows(voice)
@@ -478,18 +499,23 @@ def render_long(plan: dict, cfg: dict, out_dir: Path, work: Path) -> Path:
         title = (f"BEST {gun.upper()} GUNSMITH" if genre == "gunsmith" else
                  TITLE_TEXT.get(genre) or cfg["video_title"])
         sub = plan.get("season") or cfg["channel_name"]
+        intro_s = next((x["seconds"] for x in plan.get("sections") or [] if x["type"] == "intro"), None)
+        talk = cfg["long_video"].get("channel_intro", True) and canvas.avatar and (intro_s is None or intro_s >= 15)
+        # the first 10-15 s: a 2-3 s hook, then Pageon says hi + what THIS video is about (plan "intro"),
+        # then straight into the matches. The title card is skipped when the intro talks about the video.
+        own = talk and (plan.get("intro") or {}).get("script")
         if style.get("intro") == "cold_open" and genre != "gunsmith":
             # Show the best payoff first (hooks viewers in 2 s), then the title.
             a = max(0.0, best["key"] - 2.5)
             add([{"kind": "clip", "src": best["source"], "start": a, "dur": best["key"] + 0.8 - a, "zoom": "punch",
                   "transition": "dip", "texts": [{"text": "WAIT FOR IT...", "style": "meme", "t0": 0, "t1": 1.8}]}],
                 "Intro")
-            add([_title_card(r, frame, title, sub, 2.2, boom, tr)])
-        else:
+            if not own:
+                add([_title_card(r, frame, title, sub, 2.2, boom, tr)])
+        elif not own:
             add([_title_card(r, frame, title, sub, 3.0, boom, tr)], "Intro")
-        intro_s = next((x["seconds"] for x in plan.get("sections") or [] if x["type"] == "intro"), None)
-        if cfg["long_video"].get("channel_intro", True) and canvas.avatar and (intro_s is None or intro_s >= 15):
-            add([channel_intro(r, cfg, frame)])
+        if talk:
+            add([channel_intro(r, cfg, frame, plan.get("intro"))], None if pieces else "Intro")
     if genre == "gunsmith" and best:
         add([loadout_card(r, r.frame_at(best["source"], best["start"] + 1), gun, atts, 3.0 + 0.45 * len(atts),
                           "PAUSE TO COPY", sfx_dir)], "Loadout")
@@ -560,8 +586,13 @@ def render_long(plan: dict, cfg: dict, out_dir: Path, work: Path) -> Path:
     for p in pieces:
         for k in ("_life", "_m", "_extra"):
             p.pop(k, None)
+    if plan.get("fx"):  # editing effects chosen on the plan page
+        from . import style as fxstyle
+        did = fxstyle.apply(pieces, plan, None)
+        if did:
+            print(f"   effects: {', '.join(did)}")
     ed = _meme_editor(cfg, plan)
-    if ed:  # memes over the gameplay at deaths / multi-kills, about one a minute
+    if ed:  # memes over the gameplay at the rare, surprising moments (memebrain)
         try:
             placed = ed.place_long(pieces, canvas.fps)
             for x in placed:
@@ -652,7 +683,7 @@ def clean_pieces(m: dict, transition: str | None, first_texts=None, start: float
     a = m["start"] if start is None else start
     b = m["end"] if end is None else end
     p = {"kind": "clip", "src": m["source"], "start": a, "dur": max(0.5, b - a), "src_volume": 1.0,
-         "texts": list(first_texts or []), "transition": transition}
+         "texts": list(first_texts or []), "transition": transition, "floor": m.get("play_start", 0.0)}
     p["reacts"] = _reacts(m, a, b, 1.0)
     return [p]
 
@@ -707,15 +738,23 @@ def montage_short_pieces(m: dict, beat: float, first_texts: list, sfx: str | Non
     short = target - total(groups)
     # too short: never pad after the final kill (that runs into deaths / killcams / walking).
     # Give the clips a little more build-up instead (the fight starting), inside the same life.
-    for rnd in range(6):
+    # a "kills without dying" Short is ONE life: the walk-up between its fights is part of the story,
+    # so its clips may get a longer build-up (never reaching back into the previous clip's footage)
+    streak = m.get("short_kind") == "streak"
+    step, lead_cap = (2.0, 12.0) if streak else (0.75, 4.0)
+    for rnd in range(10 if streak else 6):
         if short <= 0.05:
             break
-        for g in groups[1:]:
+        for gi, g in enumerate(groups[1:], 1):
             if short <= 0.05:
                 break
             p0 = g[0]
             c = p0["_clip"]
-            room = min(0.75, p0["start"] - c.get("play_start", 0.0) - 0.2, 4.0 - (kills_of(c)[0] - p0["start"]))
+            prev = groups[gi - 1][-1]
+            floor = c.get("play_start", 0.0) + 0.2
+            if prev["_clip"]["source"] == c["source"] and prev["start"] < p0["start"]:
+                floor = max(floor, prev["start"] + prev["dur"] * prev.get("speed", 1) + 0.1)
+            room = min(step, p0["start"] - floor, lead_cap - (kills_of(c)[0] - p0["start"]))
             add = min(short, room)
             if add > 0.05:
                 p0["start"] -= add
@@ -736,7 +775,8 @@ def montage_short_pieces(m: dict, beat: float, first_texts: list, sfx: str | Non
     m["kills"] = sum(c["signals"].get("kill", 0) for c in clips)
     for t in pieces[0].get("texts", []):
         if t.get("style") == "hook":
-            t["text"] = f"{m['kills']} KILLS IN {int(target)} SECONDS"
+            from .moments import short_hook
+            t["text"] = short_hook({**m, "length": int(target)})
     return pieces
 
 
@@ -748,15 +788,79 @@ def _meme_editor(cfg: dict, plan: dict):
     try:
         from .editor import MemeEditor
         ed = MemeEditor(Path(cfg["memes_folder"]), seed=str(plan.get("created", "")))
+        from . import memebrain  # which moments deserve a meme (rare + surprising), from the recording's timeline
+        ed.moments = [mm for src, tl in (plan.get("timeline") or {}).items() for mm in memebrain.find(src, tl)]
         return ed if ed.available else None
     except Exception as e:
         print(f"   memes skipped: {e}")
         return None
 
 
+REACT_LINES = {"kill": ["Too easy.", "Let's go!", "That's clean.", "Yeah, that's it.", "Easy."],
+               "longshot": ["From all the way over there.", "Did not see that coming, huh?"],
+               "multi": ["Who's next?", "Line them up.", "That's a team wipe."]}
+
+
+def voice_over(pieces: list[dict], wav: Path, at: float, fps: int, vol: float = 1.7) -> None:
+    """Puts a spoken line on the Short starting at `at` seconds (finished-video time). It runs on across
+    cuts; the avatar's lips move while it is heard, and the game sound dips under it."""
+    length, wins = _voice_windows(wav)
+    if length <= 0:
+        return
+    t = 0.0
+    for p in pieces:
+        dur = max(round(p["dur"] * fps) / fps, 2 / fps)
+        a, b = max(at, t), min(at + length, t + dur)
+        if b - a > 0.05:
+            local, ss = a - t, a - at
+            p.setdefault("sfx", []).append({"path": str(wav), "t": round(local, 3), "vol": vol,
+                                            "ss": round(ss, 3), "len": round(b - a, 3)})
+            p["talk"] = list(p.get("talk") or []) + [
+                (round(max(0.0, w0 - ss) + local, 2), round(min(b - a, w1 - ss) + local, 2))
+                for w0, w1 in wins if w1 > ss and w0 < ss + (b - a)]
+            p["duck"] = list(p.get("duck") or []) + [(round(local, 2), round(local + b - a, 2))]
+            p.pop("expr", None) if p.get("expr") == "idle" else None
+        t += dur
+
+
+def short_voice(pieces: list[dict], m: dict, cfg: dict, work: Path, fps: int) -> list[str]:
+    """Pageon talks in the Short: says the caption at the start, and one quick reaction on the best kill.
+    Natural offline voice (voice.py); nothing happens when it is not set up or shorts.voice is off."""
+    from . import voice as tts
+    import random
+    if not cfg["shorts"].get("voice", True) or not tts.available():
+        return []
+    lv = cfg["long_video"]
+    said = []
+    if m.get("caption"):
+        wav = tts.speak(m["caption"], work, lv.get("voice", "am_michael"), lv.get("voice_speed", 1.1))
+        if wav:
+            voice_over(pieces, wav, 0.25, fps)
+            said.append(m["caption"])
+    # the best kill = the slow-mo piece (or the last kill); a short reaction right after it
+    t, hit = 0.0, None
+    for p in pieces:
+        dur = max(round(p["dur"] * fps) / fps, 2 / fps)
+        if p.get("kind") == "clip" and p.get("speed", 1) < 1 and not p.get("replay"):
+            hit = t + dur * 0.55
+        t += dur
+    if hit is None:
+        hit = max(3.0, t - 3.5)
+    meds = set(m.get("medals") or [])
+    kind = "longshot" if "long shot" in meds else "multi" if (m.get("kills") or 0) >= 3 else "kill"
+    line = random.Random(str(m.get("start")) + kind).choice(REACT_LINES[kind])
+    wav = tts.speak(line, work, lv.get("voice", "am_michael"), lv.get("voice_speed", 1.1))
+    if wav and hit > 3.5:
+        voice_over(pieces, wav, hit, fps)
+        said.append(line)
+    return said
+
+
 def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: dict | None = None) -> Path:
     plan = plan or {}
     genre, style = plan.get("genre", "funny"), plan.get("style", {})
+    if m.get("layout") == "full":  # one continuous play: the gameplay fills the whole phone screen
+        cfg = {**cfg, "shorts": {**cfg["shorts"], "mode": "crop"}}
     canvas = Canvas("short", cfg, style)
     gun = plan.get("gun", "") or m.get("gun", "")
     if not gun and genre == "ranking":  # ranking clips are named after the gun
@@ -768,6 +872,8 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
     r = Renderer(cfg, canvas, work / f"short_{idx}")
     hook = m.get("hook") or cfg["memes"]["short_hooks"].get(m["label"], "WAIT FOR IT...")
     first = [{"text": hook, "t0": 0, "t1": 3.0, "style": "hook"}]
+    if m.get("caption"):  # a relatable caption all video long replaces the 3 s stats hook (viral CODM style)
+        first = []
     tr = style.get("transition", "flash")
     sfx_dir = Path(cfg["assets_folder"]) / "starter_pack" / "sfx"
     meme = m.get("meme") or {}
@@ -826,6 +932,18 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
             last["dur"] += after
             for p in (first, last):  # the shots moved: recompute when the avatar reacts
                 p["reacts"] = _reacts(m, p["start"], p["start"] + p["dur"], 1.0)
+    if m.get("caption"):  # the caption opens the Short and goes away after ~3 s, so the gameplay stays clear
+        t = 0.0
+        for p in pieces:
+            p["texts"] = [x for x in p.get("texts") or [] if x.get("style") != "hook"]
+            if t < 3.0:
+                p["texts"].append({"text": m["caption"], "style": "caption", "t0": 0.0, "t1": round(3.0 - t, 3)})
+            t += p["dur"]
+    if plan and plan.get("fx"):  # editing effects chosen on the plan page (speed ramps, replay, counter...)
+        from . import style as fxstyle
+        did = fxstyle.apply(pieces, plan, m)
+        if did:
+            print(f"   effects: {', '.join(did)}")
     ed = _meme_editor(cfg, plan)
     if ed:  # one meme in the top panel right after a kill (never in the hook or under the end card)
         try:
@@ -836,6 +954,12 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
                 ed.save()
         except Exception as e:
             print(f"   meme skipped: {e}")
+    try:  # Pageon speaks: the caption at the start + a reaction on the best kill (lips move in the top panel)
+        said = short_voice(pieces, m, cfg, r.work, canvas.fps)
+        if said:
+            print("   voice: " + " | ".join(said))
+    except Exception as e:
+        print(f"   voice skipped: {e}")
     end_card = bool(m.get("series_n") and series.settings(cfg)["end_card"] and pieces)
     # avatar faces: react on the key moment (kill = hype, death = shocked, meme = laugh), calm otherwise
     from .panel import LABEL_EXPRESSION

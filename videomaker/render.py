@@ -167,7 +167,7 @@ class Renderer:
 
     def _textfile(self, text: str, width: int) -> str:
         name = f"txt_{self._id()}.txt"
-        wrapped = "\n".join(textwrap.wrap(text, width)) or " "
+        wrapped = "\n".join(w for line in text.split("\n") for w in textwrap.wrap(line, width)) or " "
         # newline="\n": on Windows "\r\n" makes ffmpeg drawtext leave an empty line between lines
         (self.work / name).write_text(wrapped, encoding="utf-8", newline="\n")
         return name
@@ -187,6 +187,16 @@ class Renderer:
             tf = self._textfile(t["text"].upper(), 18)
             return (f"drawtext=fontfile=font.ttf:textfile={tf}:fontsize={size}:fontcolor=yellow:"
                     f"borderw=6:bordercolor=black:line_spacing=10:x=(w-text_w)/2:y={self.c.hook_y()}:{en}")
+        if style == "caption":  # the Short's caption: plain sentence, white with a black outline, all video long
+            size = int(W * 0.068)
+            words, text = t["text"].split(), t["text"]
+            if len(text) > 22 and len(words) > 2:  # two balanced lines ("The enemy team / forgot I exist")
+                best = min(range(1, len(words)), key=lambda i: abs(len(" ".join(words[:i])) - len(" ".join(words[i:]))))
+                text = " ".join(words[:best]) + "\n" + " ".join(words[best:])
+            tf = self._textfile(text, 40)
+            y = f"{self.c.top_h + 36}" if self.c.split else f"{int(H * 0.13)}"
+            return (f"drawtext=fontfile=font.ttf:textfile={tf}:fontsize={size}:fontcolor=white:"
+                    f"borderw=7:bordercolor=black:line_spacing=12:text_align=C:x=(w-text_w)/2:y={y}:{en}")
         if style == "title":
             size = int(min(W, H) * 0.14)
             tf = self._textfile(t["text"].upper(), 18)
@@ -258,6 +268,9 @@ class Renderer:
             pre.append(interp[1:])
         if not (smooth and will_split):
             pre.append(f"fps={fps}")
+        hold = float(p.get("hold") or 0)
+        if hold > 0:  # hit-stop: the first frame freezes for a beat before the action goes on
+            pre.append(f"tpad=start_mode=clone:start_duration={hold:.3f}")
         fg.append(f"[{v}]{','.join(pre)}[v0]")
         top, n_in, game = self._top_panel(p, kind, dur, speed, args, fg, n_in)
         # zoom / shake / desaturate: only the gameplay area when the Short has a top panel
@@ -269,12 +282,32 @@ class Renderer:
             if p["zoom"] == "slow":
                 z = f"1+0.18*on/{frames}"
             else:  # punch in fast, then hold
-                z = "if(lt(on,5),1+0.32*on/5,1.32)"
+                z = "if(lt(on,6),1+0.18*on/6,1.18)"  # a gentle push-in: the fight stays readable
             gp.append(f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={rw}x{rh}:fps={fps}")
         if p.get("shake"):
-            gp.append(f"crop={rw - 40}:{rh - 40}:x='20+18*sin(n*1.9)':y='20+18*cos(n*2.3)',scale={rw}:{rh}")
+            gp.append(f"crop={rw - 16}:{rh - 16}:x='8+6*sin(n*1.9)':y='8+6*cos(n*2.3)',scale={rw}:{rh}")  # light shake
         if p.get("desat"):
             gp.append("hue=s=0.25,eq=contrast=1.15")
+        if p.get("impact"):  # every kill lands with a hit: a bright flash + a quick colour split (0.1 s)
+            for lt, face in p.get("reacts") or []:
+                if face != "hype":
+                    continue
+                a0, a1 = float(lt) + hold, float(lt) + hold + 0.10
+                en = f"enable='between(t,{a0:.3f},{a1:.3f})'"
+                gp.append(f"eq=brightness=0.05:contrast=1.06:saturation=1.12:{en}")
+                gp.append(f"rgbashift=rh=-4:bh=4:{en}")
+        # the cut into this shot: on the gameplay only when the Short has a top panel (the avatar never blinks)
+        tr = p.get("transition") or ("flash" if p.get("flash") else None)
+        if tr == "zoom" and p.get("zoom"):
+            tr = "flash"
+        tw, th_ = (rw, rh) if inner else (W, H)
+        trf = {"flash": "fade=t=in:st=0:d=0.18:color=white",
+               "dip": "fade=t=in:st=0:d=0.22:color=black",
+               "glitch": "rgbashift=rh=-8:bh=8:gv=3:enable='lt(t,0.12)',noise=alls=14:allf=t:enable='lt(t,0.12)'",
+               "zoom": (f"zoompan=z='if(lt(on,9),1.3-0.3*on/9,1)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+                        f":d=1:s={tw}x{th_}:fps={fps}")}.get(tr or "")
+        if trf and inner:
+            gp.append(trf)
         if inner:
             fg.append(self.c.chain(game, "v1", "".join("," + g for g in gp), top, interp if smooth else ""))
         else:
@@ -285,18 +318,8 @@ class Renderer:
             post.append("gblur=sigma=14,eq=brightness=-0.22")
         if not inner:
             post += gp
-        tr = p.get("transition") or ("flash" if p.get("flash") else None)
-        if tr == "zoom" and p.get("zoom"):
-            tr = "flash"
-        if tr == "flash":
-            post.append("fade=t=in:st=0:d=0.18:color=white")
-        elif tr == "dip":
-            post.append("fade=t=in:st=0:d=0.22:color=black")
-        elif tr == "glitch":
-            post.append("rgbashift=rh=-16:bh=16:gv=6:enable='lt(t,0.2)',noise=alls=40:allf=t:enable='lt(t,0.2)'")
-        elif tr == "zoom":
-            post.append(f"zoompan=z='if(lt(on,9),1.3-0.3*on/9,1)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
-                        f":d=1:s={W}x{H}:fps={fps}")
+            if trf:
+                post.append(trf)
         if p.get("fade_out"):
             post.append(f"fade=t=out:st={max(0, dur - 0.6):.3f}:d=0.6")
         for t in p.get("texts", []):
@@ -339,8 +362,8 @@ class Renderer:
                 bgp = self.work / "top_avatar_bg.png"
                 bgp = bgp if bgp.exists() else self.work / "top_brand.png"
                 if bgp.exists():
-                    args += ["-loop", "1", "-framerate", fps, "-t", f"{dur:.3f}", "-i", bgp]
-                    fg.append(f"[{n_in}:v]scale={W}:{th},format=rgba[mb{j}];[{v}][mb{j}]overlay=0:0:{en}[vmb{j}]")
+                    fg.append(self._held(bgp, dur, args, n_in, f"scale={W}:{th},format=rgba,")
+                              + f"[mb{j}];[{v}][mb{j}]overlay=0:0:{en}[vmb{j}]")
                     v = f"vmb{j}"
                     n_in += 1
                 box = f"scale=w={int(W * 0.94)}:h={th - 24}:force_original_aspect_ratio=decrease"
@@ -360,9 +383,16 @@ class Renderer:
             v = "vmf"
 
         a_chain = "asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
-        if speed != 1:  # slow-mo: slower AND deeper, which sounds funnier
+        if speed < 1:  # slow-mo: slower AND deeper, which sounds funnier
             a_chain += f",asetrate={int(48000 * speed)},aresample=48000"
-        a_chain += f",volume={p.get('src_volume', 1.0)},apad"
+        elif speed > 1:  # speed ramp: faster, same pitch
+            a_chain += f",atempo={speed:.3f}"
+        if hold > 0:  # the sound waits for the frozen frame
+            a_chain += f",adelay={int(hold * 1000)}:all=1"
+        a_chain += f",volume={p.get('src_volume', 1.0)}"
+        for a, b in p.get("duck") or []:  # game sound steps back while Pageon talks
+            a_chain += f",volume=0.45:enable='between(t,{a:.2f},{b:.2f})'"
+        a_chain += ",apad"
         fg.append(f"[{main_a}]{a_chain}[a0]")
         mix = ["[a0]"]
         for i, s in enumerate(p.get("sfx", [])):
@@ -370,7 +400,9 @@ class Renderer:
                 continue
             args += ["-i", s["path"]]
             ms = int(max(0, s["t"]) * 1000)
-            fg.append(f"[{n_in}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+            cut = (f"atrim=start={float(s['ss']):.3f}:end={float(s['ss']) + float(s['len']):.3f},asetpts=PTS-STARTPTS,"
+                   if s.get("ss") is not None and s.get("len") else "")
+            fg.append(f"[{n_in}:a]{cut}aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
                       f"adelay={ms}:all=1,volume={s.get('vol', 0.9)}[s{i}]")
             mix.append(f"[s{i}]")
             n_in += 1
@@ -409,6 +441,15 @@ class Renderer:
             panel.prep_avatar(c.avatar[name], out, int(c.W * 0.62), max_h)
         return out
 
+    def _held(self, path, dur: float, args: list, n_in: int, pre: str = "", t0: float = 0.0) -> str:
+        """A still picture as a video stream WITHOUT decoding / resizing it again on every frame:
+        read once, prepared once (pre = e.g. format + scale), then the same frame is repeated in memory.
+        Same pixels as '-loop 1', much less work. t0 = the stream starts at that time (for short layers)."""
+        n = max(2, int(dur * self.c.fps + 0.999) + 1)
+        args += ["-i", path]
+        shift = f"+{t0:.3f}/TB" if t0 > 0 else ""
+        return f"[{n_in}:v]{pre}loop=loop={n}:size=1:start=0,setpts=N/{self.c.fps}/TB{shift}"
+
     def _avatar_panel(self, p: dict, dur: float, args: list, fg: list, n_in: int):
         """Top panel with your anime avatar: a face that matches the moment, lips that move while you talk."""
         from . import panel
@@ -417,11 +458,9 @@ class Renderer:
         bg = self.work / "top_avatar_bg.png"
         if not bg.exists():
             panel.avatar_background(bg, c.W, c.top_h, c.channel, c.tag, c.assets)
-        loop = ["-loop", "1", "-framerate", fps, "-t", f"{dur:.3f}", "-i"]
-        args += loop + [bg]
-        bgi = n_in
+        fg.append(self._held(bg, dur, args, n_in, "format=rgba,") + "[avbg]")
         n_in += 1
-        n_in, label = self._avatar_layers(p, dur, args, fg, n_in, f"{bgi}:v", "top", center=True)
+        n_in, label = self._avatar_layers(p, dur, args, fg, n_in, "avbg", "top", center=True)
         return label, n_in, "v0"
 
     def _avatar_layers(self, p: dict, dur: float, args: list, fg: list, n_in: int, base: str, out: str,
@@ -435,12 +474,11 @@ class Renderer:
         from . import panel
         c = self.c
         fps = c.fps
-        loop = ["-loop", "1", "-framerate", fps, "-t", f"{dur:.3f}", "-i"]
         want = p.get("expr", "idle")
         react = panel.pick_expression(c.avatar, want) if want != "idle" else None
         if react == "idle":
             react = None
-        scale = f",scale=-1:{height}" if height else ""
+        prep = f"format=rgba,scale=-1:{height}," if height else "format=rgba,"  # done ONCE per picture
         # exact reactions: [local time, face] for every kill / death inside this shot (no delay)
         reacts = [] if react else [r for r in (p.get("reacts") or []) if r[0] < dur - 0.05]
         spans = []
@@ -459,29 +497,26 @@ class Renderer:
             pos = f"x='(W-w)/2+{sway}':y='H-h+14-({breath}{bounce})'"
         else:  # bottom-left corner (long video)
             pos = f"x='30+{sway}':y='H-h+10-({breath}{bounce})'"
-        args += loop + [self._avatar_png("idle")]
-        fg.append(f"[{n_in}:v]format=rgba{scale}[av0];[{base}][av0]overlay={pos}:shortest=1[avl0]")
+        fg.append(self._held(self._avatar_png("idle"), dur, args, n_in, prep)
+                  + f"[av0];[{base}][av0]overlay={pos}:shortest=1[avl0]")
         n_in += 1
         cur, k = "avl0", 1
         talk = p.get("talk") or []
         if "talk" in c.avatar and talk and not react:
             when = "(" + "+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in talk) + f")*not({busy})"
-            args += loop + [self._avatar_png("talk")]
-            fg.append(f"[{n_in}:v]format=rgba{scale}[av{k}];"
+            fg.append(self._held(self._avatar_png("talk"), dur, args, n_in, prep) + f"[av{k}];"
                       f"[{cur}][av{k}]overlay={pos}:enable='({when})*lt(mod(t*7,1),0.5)'[avl{k}]")
             n_in, cur, k = n_in + 1, f"avl{k}", k + 1
         blink = next((n for n in c.avatar if re.fullmatch(r"blink[_ -]?\d*", n)), None)
         if blink and not react:  # a quick blink every ~3-4.5 s (different rhythm in each shot)
             every = 3.0 + (hash(p.get("src", "")) % 15) / 10
-            args += loop + [self._avatar_png(blink)]
-            fg.append(f"[{n_in}:v]format=rgba{scale}[av{k}];"
+            fg.append(self._held(self._avatar_png(blink), dur, args, n_in, prep) + f"[av{k}];"
                       f"[{cur}][av{k}]overlay={pos}:enable='lt(mod(t+1.3,{every:.1f}),0.13)*not({busy})'[avl{k}]")
             n_in, cur, k = n_in + 1, f"avl{k}", k + 1
         if react:
             fin = min(0.2, dur / 4)
             fout = min(0.35, dur / 3)
-            args += loop + [self._avatar_png(react)]
-            fg.append(f"[{n_in}:v]format=rgba{scale},fade=t=in:st=0:d={fin:.2f}:alpha=1,"
+            fg.append(self._held(self._avatar_png(react), dur, args, n_in, prep) + f",fade=t=in:st=0:d={fin:.2f}:alpha=1,"
                       f"fade=t=out:st={max(0.0, dur - fout):.2f}:d={fout:.2f}:alpha=1[av{k}];"
                       f"[{cur}][av{k}]overlay={pos}[avl{k}]")
             n_in, cur, k = n_in + 1, f"avl{k}", k + 1
@@ -490,10 +525,11 @@ class Renderer:
             if name == "idle":
                 continue
             fo = min(0.3, max(0.05, (t1 - t0) / 3))
-            args += loop + [self._avatar_png(name)]
-            fg.append(f"[{n_in}:v]format=rgba{scale},fade=t=in:st={t0:.2f}:d=0.08:alpha=1,"
+            # this layer only exists while its reaction shows (not for the whole shot)
+            fg.append(self._held(self._avatar_png(name), t1 - t0 + 0.1, args, n_in, prep, t0=t0)
+                      + f",fade=t=in:st={t0:.2f}:d=0.08:alpha=1,"
                       f"fade=t=out:st={max(t0 + 0.1, t1 - fo):.2f}:d={fo:.2f}:alpha=1[av{k}];"
-                      f"[{cur}][av{k}]overlay={pos}[avl{k}]")
+                      f"[{cur}][av{k}]overlay={pos}:eof_action=pass:enable='between(t,{t0:.3f},{t1 + 0.05:.3f})'[avl{k}]")
             n_in, cur, k = n_in + 1, f"avl{k}", k + 1
         fg.append(f"[{cur}]null[{out}]")
         return n_in, out
@@ -529,11 +565,9 @@ class Renderer:
         brand, badge = self._panel_files()
         if cam:
             fg.append(f"[{cam}]scale={W}:{th}:force_original_aspect_ratio=increase,crop={W}:{th},setsar=1[camfit]")
-            args += ["-loop", "1", "-framerate", fps, "-t", f"{dur:.3f}", "-i", badge]
-            fg.append(f"[{n_in}:v]format=rgba[badge];[camfit][badge]overlay=0:0:shortest=1[top]")
+            fg.append(self._held(badge, dur, args, n_in, "format=rgba,") + "[badge];[camfit][badge]overlay=0:0:shortest=1[top]")
             return "top", n_in + 1, game
-        args += ["-loop", "1", "-framerate", fps, "-t", f"{dur:.3f}", "-i", brand]
-        fg.append(f"[{n_in}:v]setsar=1[top]")
+        fg.append(self._held(brand, dur, args, n_in, "setsar=1,") + "[top]")
         return "top", n_in + 1, game
 
     def render_all(self, pieces: list[dict], label: str) -> list[Path]:

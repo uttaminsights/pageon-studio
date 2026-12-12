@@ -17,6 +17,7 @@ work/
 series.json
 thumb_history.json
 meme_history.json
+caption_history.json
 dashboard_settings.json
 YOUTUBE_APPROVAL_FORM.md
 youtube_approval_evidence/
@@ -34,3 +35,4 @@ __pycache__/
 *.pyc
 *.lnk
 .vscode/
+assets/voice/

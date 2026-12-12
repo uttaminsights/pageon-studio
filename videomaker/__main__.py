@@ -22,8 +22,8 @@ from . import ff
 from .analyze import analyze_clip
 from . import meme_downloader
 from .memes import MemeLibrary, ensure_folders
-from .moments import (find_moments, fit_story, kill_moments, match_story, pick_long, pick_montage_shorts,
-                      pick_shorts, plan_sections)
+from .moments import (find_moments, fit_story, keep_big_matches, kill_moments, match_story, pick_kill_shorts,
+                      pick_long, pick_shorts, plan_sections, short_hook)
 from . import brief as brief_mod
 from . import trends
 from .downloader import DownloadError, download
@@ -275,7 +275,7 @@ def _main(argv=None) -> int:
             and not brief_mod.parse_sections(a.brief or "")):
         # the long video as a match-by-match story (like big CODM creators), not a highlight reel
         print("   building the match story (finding each match's VICTORY / DEFEAT screen)...")
-        matches = [mt for an in analyses for mt in match_story(an, cfg)]
+        matches = keep_big_matches([mt for an in analyses for mt in match_story(an, cfg)], cfg)
         if matches:
             est = fit_story(matches, cfg)
             plan["matches"] = matches
@@ -325,11 +325,14 @@ def _main(argv=None) -> int:
         if plan.get("sections") and m["label"] == "fail" and not a.no_memes:
             m["meme"] = lib.pick("fail")  # funny section: a real meme on every death
     montage_shorts = genre == "montage" and pool is not moments
-    shorts = pick_montage_shorts(pool, cfg, durations) if montage_shorts else pick_shorts(pool, cfg, durations)
+    # montage Shorts: each has its own rule (1 = most kills without dying, 2 = triple / double kills)
+    shorts = pick_kill_shorts(pool, cfg, durations) if montage_shorts else pick_shorts(pool, cfg, durations)
     for m in shorts:
         treat(m, True)
-        if m.get("clips"):  # the hook says what is coming: the kill count
-            m["hook"] = f"{m['kills']} KILLS IN {m['length']} SECONDS"
+        if m.get("clips") or m.get("short_kind"):  # the hook says what is coming
+            m["hook"] = short_hook(m)
+            from . import captions  # the relatable line on screen for the whole Short (viral CODM style)
+            m["caption"] = captions.write(m, seed=plan["created"] + str(m.get("start")))
     # every moment gets an id + "use" flag so you can switch moments on/off before rendering
     for i, m in enumerate(long_moments):
         m["id"], m["use"] = f"m{i}", True
@@ -341,6 +344,16 @@ def _main(argv=None) -> int:
         treat(m, False)
         m["id"], m["use"] = f"x{i}", False
     plan["moments"], plan["shorts"], plan["spare"] = long_moments, shorts, spare
+    from . import memebrain  # kills / deaths / lives of each recording: the meme editor finds its moments here
+    plan["timeline"] = {an["source"]: memebrain.timeline(an) for an in analyses}
+    from . import style as fxstyle  # which editing effects suit THIS recording (you can change them on the plan page)
+    plan["fx"] = fxstyle.recommend(plan)
+    if want_long:  # the long video's first 10-15 s: hello + what this video is about (editable on the plan page)
+        from . import introscript
+        plan["intro"] = introscript.write(plan)
+    if plan.get("music"):  # where the music's beats fall, for beat-synced cuts
+        from .builders import music_beat_offset
+        plan["beat_offset"] = music_beat_offset(plan["music"], plan["bpm"])
     plan["estimated_seconds"] = round(est)
     plan["brief"] = a.brief
     plan["options"] = {"genre": genre, "shorts": cfg["shorts"]["count"], "long": want_long,
