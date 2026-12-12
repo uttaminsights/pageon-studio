@@ -100,7 +100,7 @@ Audience → **Publish app** → Confirm. Then the YouTube sign-in no longer exp
 2. **Copy** the video into the **`input`** folder (cable → Apple iPhone → DCIM, or the free **LocalSend** app).
 3. Open **Pageon Studio** → **Make videos from my recording** → **Start** → choose the recording.
    The bar at the top always shows where you are: **① Recording → ② Check the plan → ③ Making → ④ Upload → ⑤ Finish**.
-4. The request box is **already filled in** (*kill montage, 2 shorts, 8 min video*). Change it only if you want
+4. The request box is **already filled in** (*kill montage, 3 shorts, 8 min video*). Change it only if you want
    something else, e.g. *"funny video, 3 shorts, 10 min"*, *"montage, holger 26"*, *"no music"*, *"no memes"*,
    or a structure like *"10 second intro, then 2 minutes of kill montage, then 2 minutes of funny moments"*.
    Press **🔍 Find my best kills**.

@@ -451,7 +451,7 @@ function route(){
     $('make-title').textContent = mode==='link'?'PASTE LIVE LINK':'MAKE VIDEOS';
     $('src-title').textContent = mode==='link'?'YOUR LIVE STREAM LINK':'YOUR RECORDING';
     $('src-file').style.display = mode==='file'?'':'none'; $('src-link').style.display = mode==='link'?'':'none';
-    if(!$('brief').value.trim()) $('brief').value='kill montage, 2 shorts, 8 min video';  // your usual cycle
+    if(!$('brief').value.trim()) $('brief').value='kill montage, 3 shorts, 8 min video';  // your usual cycle
     briefChanged(); }
   else if(v==='plan'&&arg){ $('v-plan').classList.add('on'); loadPlan(arg); }
   else if(v==='recordings'){ $('v-recordings').classList.add('on'); loadRecs(); }
@@ -462,7 +462,7 @@ function route(){
 window.addEventListener('hashchange', route);
 
 /* ---------------- make flow ---------------- */
-const QUICK=['😂 funny','🎯 ranked highlights','🔥 montage','🔫 loadout','1 short','2 shorts','8 min','10 min','12 min','no music','no memes','more slow motion','only kills'];
+const QUICK=['😂 funny','🎯 ranked highlights','🔥 montage','🔫 loadout','1 short','2 shorts','3 shorts','8 min','10 min','12 min','no music','no memes','more slow motion','only kills'];
 $('quick').innerHTML = QUICK.map(q=>`<span class="chip click" onclick="addBrief('${q.replace(/^[^a-z0-9]+ /i,'')}')">${q}</span>`).join('');
 function addBrief(w){ const b=$('brief'); b.value=(b.value.trim()?b.value.trim()+', ':'')+w; briefChanged(); }
 let bt=null;
@@ -590,6 +590,25 @@ function tile(m, kind){
     <span class="play" onclick="preview('${m.id}')">▶ ${m.len}s</span>
     <div class="meta"><span class="lab ${m.label}">${esc(m.name)}</span><b></b><span class="muted">${mmss(m.start)}</span></div></div>`;
 }
+const FX_NAMES={counter:'🔢 Live kill counter',ramps:'⏩ Speed ramps',hitstop:'⏸ Hit-stop freeze',impact:'⚡ Kill flash',replay:'🔁 Instant replay',beat:'🥁 Beat-synced cuts'};
+function fxHtml(P){ // editing style: the app recommends what suits THIS recording, you switch on/off
+  const fx=P.fx||{}, keys=Object.keys(FX_NAMES).filter(k=>fx[k]); if(!keys.length) return '';
+  return `<div style="margin-top:16px"><b>🎬 Editing style</b> <span class="muted small">⭐ = recommended for this recording · click to switch on/off</span>
+    <div class="stack" style="gap:6px;margin-top:8px">${keys.map(k=>`<label class="row" style="gap:10px;cursor:pointer;align-items:flex-start">
+      <input type="checkbox" ${fx[k].on?'checked':''} ${P.rendered?'disabled':''} onchange="setFx('${k}',this.checked)" style="margin-top:4px">
+      <span><b>${FX_NAMES[k]}</b>${fx[k].rec?' ⭐':''}<br><span class="muted small">${esc(fx[k].why||'')}</span></span></label>`).join('')}</div></div>`;
+}
+function introHtml(P){ // the long video's first 10-15 s: what Pageon says about THIS video
+  const it=P.intro||{}; if(!it.script || (P.options||{}).long===false) return '';
+  return `<div style="margin-top:16px"><b>🎙 Intro (first 10-15 s of the full video)</b>
+    <span class="muted small">${P.voice_ready?'spoken in a natural voice · change the words if you like':'⚠ voice not set up yet - the words show on screen only'}</span>
+    <textarea id="intro-txt" rows="3" style="width:100%;margin-top:8px" ${P.rendered?'disabled':''}>${esc(it.script)}</textarea>
+    ${P.rendered?'':`<button class="ghost" style="margin-top:6px" onclick="saveIntro()">Save words</button>`}</div>`;
+}
+async function saveIntro(){ const t=$('intro-txt').value; await api('/api/plan/'+PLAN.run,{intro_script:t}); PLAN.intro.script=t; alert('Saved'); }
+async function editCaption(id){ const m=PLAN.shorts.find(x=>x.id===id); const t=prompt('Caption shown for the whole Short:', m.caption||''); if(t===null) return;
+  const b={caption:{}}; b.caption[id]=t; await api('/api/plan/'+PLAN.run,b); m.caption=t; renderPlan(); }
+async function setFx(k,on){ const b={fx:{}}; b.fx[k]=on; await api('/api/plan/'+PLAN.run,b); PLAN.fx[k].on=on; }
 function renderPlan(){
   const P=PLAN, o=P.options||{}, cr=P.copyright||{items:[]};
   $('plan-when').textContent=P.rendered?'✅ Videos made '+fmtT(P.rendered):'';
@@ -604,13 +623,15 @@ function renderPlan(){
   const crHtml=`<div class="note ${crCls}"><h3>${cr.status==='ok'?'✅ COPYRIGHT CHECK PASSED':cr.status==='bad'?'⛔ COPYRIGHT PROBLEM':'⚠️ COPYRIGHT CHECK: PLEASE READ'}</h3>
     <ul class="cr" style="margin-top:8px">${cr.items.map(i=>`<li>${icon[i.level]||''} ${esc(i.text)}</li>`).join('')}</ul></div>`;
   // ---- the simple view: what will be made + one button
-  const shortImgs=P.shorts.map((m,i)=>`<div style="text-align:center"><img src="/api/moment-frame/${P.run}/${m.id}" onclick="preview('${m.id}')" style="width:230px;max-width:42vw;border-radius:10px;cursor:pointer;display:block"><div class="muted small" style="margin-top:4px">▶ Short ${i+1} · ${m.length?Math.round(m.length):m.len} s</div></div>`).join('');
+  const shortImgs=P.shorts.map((m,i)=>`<div style="text-align:center"><img src="/api/moment-frame/${P.run}/${m.id}" onclick="preview('${m.id}')" style="width:230px;max-width:42vw;border-radius:10px;cursor:pointer;display:block"><div class="muted small" style="margin-top:4px">▶ Short ${i+1} · ${m.length?Math.round(m.length):m.len} s${m.kind?' · '+({streak:'most kills, no death',multikill:'triple + double kills',moment:'one moment, full screen'}[m.kind]||''):''}</div>${m.caption?`<div class="small" style="max-width:230px;margin-top:4px">💬 "${esc(m.caption)}" ${P.rendered?'':`<a href="#" onclick="editCaption('${m.id}');return false">change</a>`}</div>`:''}</div>`).join('');
   let h=(cr.status!=='ok'?crHtml:'')+`<div class="panel"><h2>${P.rendered?'✅ YOUR VIDEOS ARE MADE':'✅ YOUR PLAN IS READY'}</h2>
     <div class="row" style="gap:30px;margin:12px 0 16px;flex-wrap:wrap">
       <div><b style="font-size:30px">${P.shorts.length}</b> Shorts</div>
       ${o.long!==false?`<div><b style="font-size:30px">1</b> full video · about <b>${mmss(est)}</b></div>`:''}
       <div><b style="font-size:30px">${used.length}</b> best moments</div></div>
     <div class="row" style="gap:14px;flex-wrap:wrap">${shortImgs}</div>
+    ${introHtml(P)}
+    ${fxHtml(P)}
     <div class="muted" style="margin-top:14px">${P.rendered?'Go to <a href="#library">My videos</a> to upload them.':'Looks good? Press <b>✅ Make my videos</b> at the bottom. Click a picture to watch that moment.'}</div></div>
   <details class="more" ${planOpen?'open':''} ontoggle="planOpen=this.open"><summary>Change the plan (optional) - other moments, the copyright check</summary><div class="stack" style="margin-top:12px">`+(cr.status==='ok'?crHtml:'');
   h+=`<div class="panel"><div class="row"><h2>📱 SHORTS</h2><span class="muted">Vertical 9:16 · hook text on top · click a picture to preview</span></div>
@@ -737,6 +758,9 @@ async function makeThumbs(){
       <div class="muted small" style="margin-top:8px">Saved in output/thumbnails/${esc(j.folder)}</div>`;
   }catch(e){ alert(e.message); } finally{ b.disabled=false; b.textContent='✨ Make 4 thumbnails'; } }
 function bigImg(u){ $('modal-body').innerHTML=`<img src="${u}">`; $('modal').classList.add('on'); }
+async function pickThumb(img,run,file,thumb){ // show the choice at once, then save it (and set it on YouTube)
+  img.parentNode.querySelectorAll('img').forEach(i=>i.classList.remove('sel')); img.classList.add('sel');
+  const j=await post('/api/thumb',{run,file,thumb}); if(j&&j.error) alert(j.error); }
 async function useThumb(file,run,video){ const j=await post('/api/thumbs/use',{file,run,video}); alert(j.msg||'Done'); }
 
 /* ---------------- library ---------------- */
@@ -789,7 +813,7 @@ function card(run,v){
     <span class="spacer"></span><span class="muted small">${esc(v.file)}</span></div>
     ${state}
     <video controls preload="metadata" ${v.thumb?`poster="/media/${run}/${v.thumb}"`:''} src="/media/${run}/${v.file}#t=1.5"></video>
-    ${v.thumbs&&v.thumbs.length>1?`<label class="t">Thumbnail (click to choose${done?' - changes it on YouTube too':''})</label><div class="thumbs ${v.kind==='short'?'tall':''}">${v.thumbs.map(t=>`<img src="/media/${run}/${t}" class="${t===v.thumb?'sel':''}" ondblclick="bigImg(this.src)" onclick="post('/api/thumb',{run:'${run}',file:'${v.file}',thumb:'${t}'})">`).join('')}</div>`:''}
+    ${v.thumbs&&v.thumbs.length>1?`<label class="t">Thumbnail (click to choose${done?' - changes it on YouTube too':''})</label><div class="thumbs ${v.kind==='short'?'tall':''}">${v.thumbs.map(t=>`<img src="/media/${run}/${t}" class="${t===v.thumb?'sel':''}" ondblclick="bigImg(this.src)" onclick="pickThumb(this,'${run}','${v.file}','${t}')">`).join('')}</div>`:''}
     ${done?`<div style="font-weight:600;margin:8px 0">${esc(st.title||v.info.title)}</div>`
       :`<label class="t">Title</label><input list="o-${esc(k)}" value="${esc(val(k,'title',st.title||v.info.title))}" oninput="ed('${k}','title',this.value)" maxlength="100"><datalist id="o-${esc(k)}">${opts}</datalist>`}
     <div style="margin-top:12px">${mainBtn}</div>
