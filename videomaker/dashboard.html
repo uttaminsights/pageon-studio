@@ -633,7 +633,8 @@ function renderPlan(){
     `<div class="understood" style="margin-top:8px">${[o.genre&&o.genre.toUpperCase(), o.long?`Full video ${o.min_minutes}-${o.max_minutes} min`:'No full video',
       `${(P.shorts||[]).length} Shorts`, o.long&&o.long_style&&('Style: '+LONG_NAMES[o.long_style]),
       o.mode&&o.genre==='montage'&&(o.mode==='snd'?'Search & Destroy':'Multiplayer'), P.gun&&('Gun: '+P.gun), o.safe?'Copyright-safe':null, o.memes===false?'No memes':null, o.music===false?'No music':null]
-      .filter(Boolean).map(x=>`<span class="chip on">${esc(x)}</span>`).join('')}</div>`;
+      .filter(Boolean).map(x=>`<span class="chip on">${esc(x)}</span>`).join('')}</div>`+
+    (o.genre==='montage'&&o.mode_why?`<div class="muted small" style="margin-top:6px">Game mode ${o.mode==='snd'?'Search & Destroy':'Multiplayer'}: ${esc(o.mode_why)}. Wrong? Write "snd" or "mp" in your request.</div>`:'');
   const icon={ok:'✅',warn:'⚠️',bad:'⛔',info:'ℹ️'};
   const crCls=cr.status==='bad'?'bad':cr.status==='warn'?'warn':'ok';
   const used=[...P.moments,...P.spare].filter(m=>m.use);
