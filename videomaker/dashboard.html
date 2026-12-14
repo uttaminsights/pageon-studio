@@ -234,7 +234,8 @@ details.more>summary{cursor:pointer;color:#8aa;font-size:14px}
 
     <div class="panel step"><div class="num">2</div><div style="flex:1">
       <h3>HOW SHOULD I MAKE IT? <span class="muted small">(optional - already filled in)</span></h3>
-      <div class="muted small" style="margin:6px 0 10px">Write it like you'd tell an editor. Example: <i>"funny video with memes, 2 shorts, around 10 minutes, I used AK117, more slow motion"</i></div>
+      <div class="muted small" style="margin:6px 0 10px">Write it like you'd tell an editor. Example: <i>"funny video with memes, 2 shorts, around 10 minutes, I used AK117, more slow motion"</i><br>
+        Want it like a video you saw? Paste its YouTube link: <i>"3 shorts like this https://youtube.com/shorts/..."</i> - the app copies its format (only your recording is used).</div>
       <textarea id="brief" placeholder="Describe your video..." oninput="briefChanged()"></textarea>
       <div class="row" style="margin-top:10px" id="quick"></div>
       <div style="margin-top:14px"><label class="t">I understood</label><div class="understood" id="understood"></div></div>
@@ -463,7 +464,15 @@ window.addEventListener('hashchange', route);
 
 /* ---------------- make flow ---------------- */
 const QUICK=['😂 funny','🎯 ranked highlights','🔥 montage','🔫 loadout','1 short','2 shorts','3 shorts','8 min','10 min','12 min','no music','no memes','more slow motion','only kills'];
-$('quick').innerHTML = QUICK.map(q=>`<span class="chip click" onclick="addBrief('${q.replace(/^[^a-z0-9]+ /i,'')}')">${q}</span>`).join('');
+// how each Short / the full video is edited: pick a different mix every upload so it never feels the same
+const STYLE_CHIPS=[['💣 search and destroy','search and destroy'],['short: kills without dying','short kills without dying'],
+  ['short: S&D clutch round','short clutch round'],['short: fastest kills','short fastest kills'],['short: triple kills only','short triple kills'],
+  ['short: long shots only','short long shots'],['short: top 5 countdown','short top 5 countdown'],['short: ego check','short ego check'],
+  ['short: one clip, no cuts','short one clip no cuts'],['video: match by match','match by match'],['video: round by round','round by round'],
+  ['video: kills without dying','video of kills without dying'],['video: top kills countdown','video countdown'],['video: beat montage','video beat montage']];
+$('quick').innerHTML = QUICK.map(q=>`<span class="chip click" onclick="addBrief('${q.replace(/^[^a-z0-9]+ /i,'')}')">${q}</span>`).join('')+
+  `<div class="muted small" style="width:100%;margin-top:6px">Editing style (leave empty = a style you haven't posted lately):</div>`+
+  STYLE_CHIPS.map(([l,w])=>`<span class="chip click" onclick="addBrief('${w}')">${l}</span>`).join('');
 function addBrief(w){ const b=$('brief'); b.value=(b.value.trim()?b.value.trim()+', ':'')+w; briefChanged(); }
 let bt=null;
 function briefChanged(){ clearTimeout(bt); bt=setTimeout(async()=>{ const d=await api('/api/brief',{text:$('brief').value});
@@ -609,12 +618,20 @@ async function saveIntro(){ const t=$('intro-txt').value; await api('/api/plan/'
 async function editCaption(id){ const m=PLAN.shorts.find(x=>x.id===id); const t=prompt('Caption shown for the whole Short:', m.caption||''); if(t===null) return;
   const b={caption:{}}; b.caption[id]=t; await api('/api/plan/'+PLAN.run,b); m.caption=t; renderPlan(); }
 async function setFx(k,on){ const b={fx:{}}; b.fx[k]=on; await api('/api/plan/'+PLAN.run,b); PLAN.fx[k].on=on; }
+const KIND_NAMES={streak:'most kills, no death',round:'best S&D round',multikill:'triple + double kills',moment:'one moment, full screen',
+  fastest:'fastest kills',longshot:'long shots / headshots',countdown:'top kills countdown',egocheck:'ego check',montage:'kill mix'};
+const LONG_NAMES={story:'Match by match',rounds:'Round by round',lives:'Kills-without-dying runs',countdown:'Top kills countdown',montage:'Kill montage'};
+function refHtml(P){ const r=P.reference; if(!r) return '';
+  return `<div class="note ok" style="margin-top:14px"><h3>🔗 MADE LIKE THE LINKED VIDEO</h3>
+    <div class="small" style="margin-top:4px">${r.title?`<b>${esc(r.title)}</b>${r.channel?' · '+esc(r.channel):''} · ${r.short?'Short':'long video'}`:esc(r.url)}</div>
+    <ul class="cr" style="margin-top:6px">${(r.notes||[]).map(n=>`<li>${esc(n)}</li>`).join('')||'<li>Nothing clear to copy - normal styles used</li>'}</ul></div>`; }
 function renderPlan(){
   const P=PLAN, o=P.options||{}, cr=P.copyright||{items:[]};
   $('plan-when').textContent=P.rendered?'✅ Videos made '+fmtT(P.rendered):'';
   $('plan-brief').innerHTML=(P.brief?`You asked: <i>"${esc(P.brief)}"</i>`:'')+
     `<div class="understood" style="margin-top:8px">${[o.genre&&o.genre.toUpperCase(), o.long?`Full video ${o.min_minutes}-${o.max_minutes} min`:'No full video',
-      `${(P.shorts||[]).length} Shorts`, P.gun&&('Gun: '+P.gun), o.safe?'Copyright-safe':null, o.memes===false?'No memes':null, o.music===false?'No music':null]
+      `${(P.shorts||[]).length} Shorts`, o.long&&o.long_style&&('Style: '+LONG_NAMES[o.long_style]),
+      o.mode&&o.genre==='montage'&&(o.mode==='snd'?'Search & Destroy':'Multiplayer'), P.gun&&('Gun: '+P.gun), o.safe?'Copyright-safe':null, o.memes===false?'No memes':null, o.music===false?'No music':null]
       .filter(Boolean).map(x=>`<span class="chip on">${esc(x)}</span>`).join('')}</div>`;
   const icon={ok:'✅',warn:'⚠️',bad:'⛔',info:'ℹ️'};
   const crCls=cr.status==='bad'?'bad':cr.status==='warn'?'warn':'ok';
@@ -623,20 +640,21 @@ function renderPlan(){
   const crHtml=`<div class="note ${crCls}"><h3>${cr.status==='ok'?'✅ COPYRIGHT CHECK PASSED':cr.status==='bad'?'⛔ COPYRIGHT PROBLEM':'⚠️ COPYRIGHT CHECK: PLEASE READ'}</h3>
     <ul class="cr" style="margin-top:8px">${cr.items.map(i=>`<li>${icon[i.level]||''} ${esc(i.text)}</li>`).join('')}</ul></div>`;
   // ---- the simple view: what will be made + one button
-  const shortImgs=P.shorts.map((m,i)=>`<div style="text-align:center"><img src="/api/moment-frame/${P.run}/${m.id}" onclick="preview('${m.id}')" style="width:230px;max-width:42vw;border-radius:10px;cursor:pointer;display:block"><div class="muted small" style="margin-top:4px">▶ Short ${i+1} · ${m.length?Math.round(m.length):m.len} s${m.kind?' · '+({streak:'most kills, no death',multikill:'triple + double kills',moment:'one moment, full screen'}[m.kind]||''):''}</div>${m.caption?`<div class="small" style="max-width:230px;margin-top:4px">💬 "${esc(m.caption)}" ${P.rendered?'':`<a href="#" onclick="editCaption('${m.id}');return false">change</a>`}</div>`:''}</div>`).join('');
+  const shortImgs=P.shorts.map((m,i)=>`<div style="text-align:center"><img src="/api/moment-frame/${P.run}/${m.id}" onclick="preview('${m.id}')" style="width:230px;max-width:42vw;border-radius:10px;cursor:pointer;display:block"><div class="muted small" style="margin-top:4px">▶ Short ${i+1} · ${m.length?Math.round(m.length):m.len} s${m.kind?' · '+(KIND_NAMES[m.kind]||''):''}</div>${m.caption?`<div class="small" style="max-width:230px;margin-top:4px">💬 "${esc(m.caption)}" ${P.rendered?'':`<a href="#" onclick="editCaption('${m.id}');return false">change</a>`}</div>`:''}</div>`).join('');
   let h=(cr.status!=='ok'?crHtml:'')+`<div class="panel"><h2>${P.rendered?'✅ YOUR VIDEOS ARE MADE':'✅ YOUR PLAN IS READY'}</h2>
     <div class="row" style="gap:30px;margin:12px 0 16px;flex-wrap:wrap">
       <div><b style="font-size:30px">${P.shorts.length}</b> Shorts</div>
       ${o.long!==false?`<div><b style="font-size:30px">1</b> full video · about <b>${mmss(est)}</b></div>`:''}
       <div><b style="font-size:30px">${used.length}</b> best moments</div></div>
     <div class="row" style="gap:14px;flex-wrap:wrap">${shortImgs}</div>
+    ${refHtml(P)}
     ${introHtml(P)}
     ${fxHtml(P)}
     <div class="muted" style="margin-top:14px">${P.rendered?'Go to <a href="#library">My videos</a> to upload them.':'Looks good? Press <b>✅ Make my videos</b> at the bottom. Click a picture to watch that moment.'}</div></div>
   <details class="more" ${planOpen?'open':''} ontoggle="planOpen=this.open"><summary>Change the plan (optional) - other moments, the copyright check</summary><div class="stack" style="margin-top:12px">`+(cr.status==='ok'?crHtml:'');
   h+=`<div class="panel"><div class="row"><h2>📱 SHORTS</h2><span class="muted">Vertical 9:16 · hook text on top · click a picture to preview</span></div>
     <div class="grid2" style="margin-top:14px">${P.shorts.map((m,i)=>`<div class="shortcard"><img src="/api/moment-frame/${P.run}/${m.id}" onclick="preview('${m.id}')">
-      <div class="stack" style="gap:8px"><div class="row"><h3>SHORT ${i+1}</h3><span class="lab ${m.label}">${esc(m.name)}</span>${m.streak?`<span class="chip">🔥 ${m.streak}-kill streak</span>`:''}</div>
+      <div class="stack" style="gap:8px"><div class="row"><h3>SHORT ${i+1}</h3><span class="lab ${m.label}">${esc(m.name)}</span>${m.kind&&KIND_NAMES[m.kind]?`<span class="chip on">${KIND_NAMES[m.kind]}</span>`:''}${m.streak?`<span class="chip">🔥 ${m.streak}-kill streak</span>`:''}</div>
       <div class="muted small">${esc(m.source)} · ${mmss(m.start)} – ${mmss(m.end)} · ${m.len}s</div>
       <div>Hook: <b>${esc(m.hook||'')}</b></div>
       <div><label class="t">Use a different moment</label><select onchange="if(this.value)swapShort(${i},this.value)"><option value="">Keep this one</option>

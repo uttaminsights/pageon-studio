@@ -333,63 +333,48 @@ def us_time(t: datetime) -> datetime:
         return u.astimezone(timezone(timedelta(hours=-4 if dst else -5)))
 
 
+# how many people watch at each hour of YOUR day (India time), 0..1. US evening (6-10 PM New York)
+# = 04:30-08:30 here; India prime time 19-23 h. Change it in config.yaml (schedule.hour_score) if
+# YouTube Studio's "When your viewers are on YouTube" shows other hours.
+HOUR_SCORE = [0.75, 0.65, 0.6, 0.7, 0.95, 1.0, 1.0, 0.95, 0.7, 0.4, 0.35, 0.4,
+              0.55, 0.6, 0.5, 0.5, 0.55, 0.65, 0.8, 0.9, 0.95, 0.9, 0.85, 0.8]
+
+
 def suggest_time(kind: str, taken: list[tuple[datetime, str]], cfg: dict) -> datetime:
-    """Next posting time, chosen for US viewers (slots in config.yaml are in YOUR local time, picked to hit
-    US afternoon/evening). Rule: every US day gets one video before any day gets a second one,
-    so the channel posts EVERY day. At most 2 Shorts and 1 long video per US day, >= 1 h apart.
-    Everything goes live within `max_days_ahead` (default 2) days from now - never later."""
+    """When to post, looking at EVERY video already scheduled or posted on YouTube (taken):
+
+    1. Steady, every day: Shorts are spread evenly (schedule.shorts_per_day, default 2 -> one every ~9 h at
+       least, never 3-4 on one day and none the next). Long videos >= 20 h apart. Any two videos >= 1 h apart.
+    2. No wasted day: the video goes live within `window_hours` (default 8) of the first moment it is
+       allowed to - made in the morning = live the same day, not tomorrow morning.
+    3. Inside that window, the hour when the most viewers are on (HOUR_SCORE), a little sooner preferred."""
     sc = cfg.get("schedule", {})
-    slots = sc.get("long_times", ["05:30"]) if kind == "long" else sc.get("short_times", ["04:30", "06:30", "22:30"])
-    caps = {"short": int(sc.get("shorts_per_day", 2)), "long": 1}
+    per_day = max(1, int(sc.get("shorts_per_day", 2)))
+    window = float(sc.get("window_hours", 8))
+    score = list(sc.get("hour_score") or HOUR_SCORE)
+    gap = {"short": 24.0 / per_day * 0.75, "long": 20.0}[kind if kind == "long" else "short"]
     now = datetime.now().astimezone()
     earliest = now + timedelta(hours=2 if kind == "long" else 1)  # time to upload + YouTube to process
-    taken_local = [(t.astimezone(), k) for t, k in taken]
-    per_day: dict = {}
-    for t, k in taken_local:
-        day = us_time(t).date()
-        per_day.setdefault(day, {"short": 0, "long": 0})[k if k in ("short", "long") else "short"] += 1
-    horizon = now + timedelta(days=float(sc.get("max_days_ahead", 2)))  # never schedule further out than this
-    cands = []
-    for day in range(0, 60):
-        d = (now + timedelta(days=day)).date()
-        for hm in slots:
-            h, m = _parse_hm(hm)
-            c = datetime(d.year, d.month, d.day, h, m).astimezone()
-            if c >= earliest and not any(abs((c - t).total_seconds()) < 3600 for t, _ in taken_local):
-                cands.append(c)
-    # earliest US day first; inside one day, the slots in the order written in config.yaml (best one first)
-    order = {(_parse_hm(hm)): i for i, hm in enumerate(slots)}
-    cands.sort(key=lambda c: (us_time(c).date(), order.get((c.hour, c.minute), 99)))
-    inside = [c for c in cands if c <= horizon]
-    for c in inside:  # 1st choice: a US day that has nothing yet
-        if not sum(per_day.get(us_time(c).date(), {}).values()):
-            return c
-    for c in inside:  # every day already has something: add within the daily caps
-        if per_day.get(us_time(c).date(), {}).get(kind, 0) < caps[kind]:
-            return c
-    # no good US time left in the window: India prime time (your home audience) instead of an odd hour
-    india = sc.get("india_times", ["19:00", "20:00", "21:00", "18:00"])
-    best = None
-    for day in range(0, int(float(sc.get("max_days_ahead", 2))) + 2):
-        d = (now + timedelta(days=day)).date()
-        for i, hm in enumerate(india):
-            h, m = _parse_hm(hm)
-            c = datetime(d.year, d.month, d.day, h, m).astimezone()
-            if earliest <= c <= horizon and not any(abs((c - t).total_seconds()) < 3600 for t, _ in taken_local):
-                key = (d, i)  # earliest day first, then your preferred hour
-                if best is None or key < best[0]:
-                    best = (key, c)
-    if best:
-        return best[1]
-    if inside:  # still inside the window (slots stay >= 1 h apart)
-        return inside[0]
-    # every slot inside the window is taken: the next free hour inside it, else the first slot after it
-    t = earliest.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
-    while t <= horizon:
-        if not any(abs((t - x).total_seconds()) < 3600 for x, _ in taken_local):
-            return t
-        t += timedelta(hours=1)
-    return cands[0] if cands else earliest
+    earliest = earliest.replace(second=0, microsecond=0) + timedelta(minutes=(30 - earliest.minute % 30) % 30)
+    taken_local = [(t.astimezone(), k if k in ("short", "long") else "short") for t, k in taken]
+    same = [t for t, k in taken_local if k == kind]
+
+    def ok(c: datetime) -> bool:
+        if any(abs((c - t).total_seconds()) < 3600 for t, _ in taken_local):
+            return False
+        if any(abs((c - t).total_seconds()) < gap * 3600 for t in same):
+            return False
+        if kind == "short":  # never more than shorts_per_day Shorts in any 24 h
+            near = sum(1 for t in same if abs((c - t).total_seconds()) < 12 * 3600)
+            return near < per_day
+        return True
+
+    cands = [earliest + timedelta(minutes=30 * i) for i in range(int(7 * 48))]
+    first = next((c for c in cands if ok(c)), None)
+    if first is None:
+        return earliest
+    inside = [c for c in cands if first <= c <= first + timedelta(hours=window) and ok(c)]
+    return max(inside, key=lambda c: (score[c.hour] - 0.04 * (c - first).total_seconds() / 3600, -c.timestamp()))
 
 
 def load_json(p: Path, default):

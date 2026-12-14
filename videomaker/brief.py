@@ -63,14 +63,18 @@ def parse(text: str, defaults: dict | None = None) -> dict:
     d = {"genre": "funny", "shorts": 2, "minutes": (8.0, 12.0), "gun": "", "memes": True, "music": True,
          "captions": True, "slowmo": False, "kills_only": False}
     d.update(defaults or {})
-    raw = text or ""
+    from .reference import LINK, find_link
+    d["reference"] = find_link(text or "")  # "make it like this: <youtube link>"
+    raw = LINK.sub(" ", text or "")
     t = " " + raw.lower() + " "
     said: list[str] = []
 
     # video type: the first matching family in priority order
+    genre_said = False
     for genre in ("gunsmith", "montage", "highlights", "funny"):
         if any(re.search(rf"\b{re.escape(w)}", t) for w in GENRE_WORDS[genre]):
             d["genre"] = genre
+            genre_said = True
             break
 
     m = re.search(r"\b(\d+|one|two|three|four|five|ek|do|teen)\s*(?:x\s*)?shorts?\b", t)
@@ -103,6 +107,13 @@ def parse(text: str, defaults: dict | None = None) -> dict:
     if re.search(r"only kills?|just kills?|kills only|no deaths?", t):
         d["kills_only"] = True
 
+    # ---- how each Short / the full video is edited, and the game mode
+    d["short_styles"], d["long_style"] = parse_styles(raw)
+    d["mode"] = ("snd" if re.search(MODE_WORDS["snd"], t) else "mp" if re.search(MODE_WORDS["mp"], t) else "")
+    if (d["short_styles"] or d["long_style"] or d["mode"] or d["reference"]) and (
+            not genre_said or (d["genre"] == "highlights" and not re.search(r"\branked\b|\bhighlights?\b", t))):
+        d["genre"] = "montage"  # these are all kill edits ('clutch' alone doesn't mean ranked highlights)
+
     # ---- a structure, in order: "first 10 second intro, then 2 minutes of kill montage, then 2 min funny"
     d["sections"] = parse_sections(raw)
     if d["sections"]:
@@ -129,6 +140,21 @@ def parse(text: str, defaults: dict | None = None) -> dict:
         said.append("Extra slow motion on kills")
     if d["kills_only"]:
         said.append("Only kills (no deaths)")
+    if d["reference"]:
+        said.append("Copy the format of the linked video (read when you press Find)")
+    if d["mode"]:
+        said.append("Game mode: " + {"snd": "Search & Destroy", "mp": "Multiplayer"}[d["mode"]])
+    elif d["genre"] == "montage":
+        said.append("Game mode: found from the video (S&D or multiplayer)")
+    if d["genre"] == "montage" and d["shorts"]:
+        for i in range(d["shorts"]):
+            st = d["short_styles"][i] if i < len(d["short_styles"]) else None
+            said.append(f"Short {i + 1}: " + (SHORT_STYLE_NAMES[st] if st else "like the linked video"
+                                              if d["reference"] else "a style you haven't posted lately"))
+    if d["genre"] == "montage" and hi > 0 and not d["sections"]:
+        said.append("Full video style: " + (LONG_STYLE_NAMES[d["long_style"]] if d["long_style"]
+                                            else "like the linked video (if it is a long video)" if d["reference"]
+                                            else "a fresh style (not the same as last time)"))
     if d["sections"]:
         nice = {"intro": "Intro", "montage": "Kill montage", "funny": "Funny moments (memes)",
                 "story": "Match by match", "outro": "Outro"}
@@ -166,3 +192,67 @@ def parse_sections(text: str) -> list[dict]:
         if kind and 3 <= sec <= 1800:
             out.append({"type": kind, "seconds": sec})
     return out if len(out) >= 2 else []
+
+
+# ------------------------------------------------------------------------------- editing styles
+MODE_WORDS = {
+    "snd": r"search ?(?:and|&|n) ?destroy|\bsnd\b|\bs ?& ?d\b|\bplant(?:ed)?\b|\bdefuse",
+    "mp": r"\bmp\b|multiplayer|\btdm\b|team death ?match|domination|hardpoint|frontline|kill confirmed",
+}
+SHORT_STYLE_NAMES = {
+    "streak": "Most kills without dying", "round": "Best S&D round (ACE / clutch)",
+    "multikill": "Triple + double kills only", "moment": "One moment, no cuts", "fastest": "Fastest kills",
+    "longshot": "Long shots / headshots only", "countdown": "Top 5 kills countdown",
+    "egocheck": "Ego check (streak, then died)", "montage": "Mixed kill montage",
+}
+SHORT_STYLE_WORDS = [  # checked in this order inside each part of the request
+    ("egocheck", r"ego ?check|then (?:i )?died|karma"),
+    ("round", r"best round|clutch|\bace\b|one round|\b1 ?v(?:s)? ?[2-5]\b"),
+    ("streak", r"without (?:dying|death|dieing)|one life|\bnuke\b|kill ?streak|\bstreak"),
+    ("multikill", r"triple kills?|double kills?|multi ?kills?|fury kills?"),
+    ("fastest", r"fastest|quick(?:est)? kills|fast kills|speed kills"),
+    ("longshot", r"long ?shots?|head ?shots?|sniper|quick ?scope"),
+    ("countdown", r"\btop ?\d+|countdown"),
+    ("moment", r"one clip|no cuts?|single clip|one moment|continuous|unbroken"),
+    ("montage", r"mixed|mix of kills|montage short"),
+]
+LONG_STYLE_NAMES = {
+    "story": "Match by match", "rounds": "Round by round (S&D)", "lives": "Kills-without-dying runs",
+    "countdown": "Top kills countdown", "montage": "Kill montage (best kill last)",
+}
+LONG_STYLE_WORDS = [
+    ("rounds", r"round by round|every round|each round"),
+    ("story", r"match by match|full match|every match|each match"),
+    ("countdown", r"\btop ?\d+|countdown"),
+    ("lives", r"without (?:dying|death|dieing)|streaks?|one life|lives"),
+    ("montage", r"beat montage|fast montage|montage"),
+]
+
+
+def parse_styles(text: str) -> tuple[list[str], str]:
+    """'1 short kills without dying, 1 short fastest kills, round by round video'
+    -> (['streak', 'fastest'], 'rounds'). A part that says 'short' sets a Short's style, one that says
+    video / long / full / minutes sets the full video's style; anything else is a Short style
+    (match-by-match and round-by-round always mean the full video)."""
+    t = (text or "").lower()
+    shorts, long_style = [], ""
+    for part in re.split(r",|;|\.(?!\d)|\band\b|\bthen\b|\bplus\b|\baur\b|\n", t):
+        part = part.strip()
+        if not part:
+            continue
+        is_short = re.search(r"\bshorts?\b|\breels?\b", part)
+        is_long = re.search(r"\bvideo\b|\blong\b|\bfull\b|\bmin(?:ute)?s?\b|\byoutube video", part)
+        if is_long and not is_short:
+            for k, pat in LONG_STYLE_WORDS:
+                if re.search(pat, part):
+                    long_style = long_style or k
+                    break
+            continue
+        for k, pat in LONG_STYLE_WORDS[:2]:  # only ever about the full video
+            if re.search(pat, part):
+                long_style = long_style or k
+        for k, pat in SHORT_STYLE_WORDS:
+            if re.search(pat, part) and not (k == "montage" and not is_short):
+                shorts.append(k)
+                break
+    return shorts, long_style

@@ -36,7 +36,7 @@ def recommend(plan: dict, most: int = 3) -> dict:
     shorts = plan.get("shorts", [])
     fights = [c for s in shorts for c in _clips(s)] + list(plan.get("moments", []))
     cand = {}  # fx -> (strength 0..10, reason if on, reason if off)
-    streak = next((s for s in shorts if s.get("short_kind") == "streak"), None)
+    streak = next((s for s in shorts if s.get("short_kind") in ("streak", "round")), None)
     sk = streak.get("kills", 0) if streak else 0
     cand["counter"] = (sk * 0.7 if sk >= 6 else 0,
                        f"{sk} kills in one life - watching the number climb keeps people to the end",
@@ -265,7 +265,7 @@ def apply(pieces: list[dict], plan: dict, short: dict | None = None) -> list[str
             off = plan["beat_offset"] = music_beat_offset(plan["music"], float(plan.get("bpm") or 110))
         if _beat_align(pieces, beat, float(off), is_short):
             done.append("beat sync")
-    if fx["counter"] and is_short and short.get("short_kind") == "streak":
+    if fx["counter"] and is_short and short.get("short_kind") in ("streak", "round", "fastest"):
         kills = sorted({e["t"] for c in (short.get("clips") or [short]) for e in c.get("events", [])
                         if e["kind"] == "kill"})
         _counter(pieces, "h*0.46", kills)

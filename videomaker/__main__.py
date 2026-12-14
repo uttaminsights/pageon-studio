@@ -22,8 +22,9 @@ from . import ff
 from .analyze import analyze_clip
 from . import meme_downloader
 from .memes import MemeLibrary, ensure_folders
-from .moments import (find_moments, fit_story, keep_big_matches, kill_moments, match_story, pick_kill_shorts,
-                      pick_long, pick_shorts, plan_sections, short_hook)
+from .moments import (LONG_STYLES, MODE_NAMES, detect_mode, find_moments, fit_story, keep_big_matches,
+                      kill_moments, life_runs, long_style_options, match_story, pick_kill_shorts, pick_long,
+                      pick_shorts, plan_sections, short_hook)
 from . import brief as brief_mod
 from . import trends
 from .downloader import DownloadError, download
@@ -171,6 +172,10 @@ def _main(argv=None) -> int:
     ap.add_argument("--kills-only", action="store_true", help="leave deaths/fails out")
     ap.add_argument("--unsafe", action="store_true", help="also use your MEMES folder files (may get claimed)")
     ap.add_argument("--brief", default="", help="your request in words (kept in the plan)")
+    ap.add_argument("--short-styles", default="", help="(montage) Short formats in order, e.g. streak,fastest")
+    ap.add_argument("--long-style", default="", choices=[""] + list(LONG_STYLES), help="(montage) full video style")
+    ap.add_argument("--reference", default="", help="YouTube link of a video whose format to copy")
+    ap.add_argument("--mode", default="", choices=["", "snd", "mp"], help="game mode (default: found from the video)")
     ap.add_argument("--render-run", help="render an approved plan (folder name in output/)")
     a = ap.parse_args(argv)
 
@@ -271,17 +276,57 @@ def _main(argv=None) -> int:
         long_moments, est = pick_long(pool, cfg, [str(c) for c in clips])
     if genre == "montage":
         long_moments.sort(key=lambda m: m["score"])  # build up to the best kill at the end
-    if (genre == "montage" and want_long and cfg["long_video"].get("story", True)
-            and not brief_mod.parse_sections(a.brief or "")):
-        # the long video as a match-by-match story (like big CODM creators), not a highlight reel
-        print("   building the match story (finding each match's VICTORY / DEFEAT screen)...")
-        matches = keep_big_matches([mt for an in analyses for mt in match_story(an, cfg)], cfg)
-        if matches:
-            est = fit_story(matches, cfg)
-            plan["matches"] = matches
-            long_moments = [sg for mt in matches for sg in mt["segments"]]
-            print(f"   {len(matches)} matches, {len(long_moments)} fights, ~{est / 60:.1f} min: "
-                  + ", ".join(f"M{mt['n']} {mt['kills']} kills {(mt['result'] or [0, '?'])[1]}" for mt in matches))
+    # ---- game mode (S&D edits differently: one life per round) + the full video's editing style
+    if a.mode:
+        mode, mode_why = a.mode, "you said so"
+    else:
+        mode, mode_why = detect_mode(analyses)
+    plan["mode"], plan["mode_why"] = mode, mode_why
+    if genre == "montage":
+        print(f"   game mode: {MODE_NAMES[mode]} ({mode_why})")
+    # ---- "make it like this video": copy the reference video's format (your request still wins)
+    copy = {"short_style": None, "long_style": None, "fx": [], "notes": []}
+    if a.reference:
+        from . import reference
+        try:
+            ref = reference.study(a.reference, work, a.pageon_login, a.cookies_browser)
+            copy = reference.copy_plan(ref)
+            plan["reference"] = {"url": ref["url"], "title": ref["title"], "channel": ref["channel"],
+                                 "short": ref["short"], "notes": copy["notes"]}
+            print(f"   reference: \"{ref['title'][:70]}\" ({'Short' if ref['short'] else 'long video'})")
+            for n in copy["notes"]:
+                print(f"     - {n}")
+        except Exception as e:
+            print(f"   reference video skipped: {str(e).splitlines()[0][:200]}")
+            plan["reference"] = {"url": a.reference, "title": "", "notes": [f"Couldn't read the link: {e}"]}
+    asked_long = a.long_style or copy["long_style"]
+    long_style = None
+    if genre == "montage" and want_long and not brief_mod.parse_sections(a.brief or ""):
+        options = long_style_options(mode, pool, analyses, cfg["long_video"].get("story", True))
+        long_style = asked_long or var.order("long_style", options)[0]  # least recently used = fresh
+        if long_style in ("story", "rounds"):
+            # the long video as a match-by-match story (like big CODM creators), not a highlight reel
+            print("   building the match story (finding each match's VICTORY / DEFEAT screen)...")
+            matches = keep_big_matches([mt for an in analyses for mt in match_story(an, cfg)], cfg)
+            if matches:
+                est = fit_story(matches, cfg)
+                plan["matches"] = matches
+                long_moments = [sg for mt in matches for sg in mt["segments"]]
+                print(f"   {len(matches)} matches, {len(long_moments)} fights, ~{est / 60:.1f} min: "
+                      + ", ".join(f"M{mt['n']} {mt['kills']} kills {(mt['result'] or [0, '?'])[1]}" for mt in matches))
+            else:
+                long_style = "montage"
+        elif long_style == "lives":
+            runs, run_est = life_runs(analyses, cfg)
+            # picked by the app: only if there are enough streaks for the length; asked by you: always
+            if len(runs) >= 3 and (asked_long or run_est >= cfg["long_video"]["min_minutes"] * 60 * 0.8):
+                long_moments, est = runs, run_est
+            else:
+                long_style = "montage"
+        var.mark("long_style", long_style)
+        print(f"   full video style: {LONG_STYLES[long_style]}"
+              + (" (you asked)" if a.long_style else " (like the linked video)" if asked_long else ""))
+    plan["long_style"] = long_style
     sections = brief_mod.parse_sections(a.brief) if a.brief else []
     if sections and want_long:  # your structure from the request, e.g. intro -> kill montage -> funny
         print("   your structure: " + " -> ".join(f"{x['type']} {x['seconds']:g}s" for x in sections))
@@ -326,7 +371,11 @@ def _main(argv=None) -> int:
             m["meme"] = lib.pick("fail")  # funny section: a real meme on every death
     montage_shorts = genre == "montage" and pool is not moments
     # montage Shorts: each has its own rule (1 = most kills without dying, 2 = triple / double kills)
-    shorts = pick_kill_shorts(pool, cfg, durations) if montage_shorts else pick_shorts(pool, cfg, durations)
+    wanted = [x.strip() for x in a.short_styles.split(",") if x.strip()]
+    if copy["short_style"]:  # Shorts like the linked Short (the ones you named yourself come first)
+        wanted += [copy["short_style"]] * max(0, cfg["shorts"]["count"] - len(wanted))
+    shorts = (pick_kill_shorts(pool, cfg, durations, wanted, mode, var, {"analyses": analyses}) if montage_shorts
+              else pick_shorts(pool, cfg, durations))
     for m in shorts:
         treat(m, True)
         if m.get("clips") or m.get("short_kind"):  # the hook says what is coming
@@ -348,6 +397,9 @@ def _main(argv=None) -> int:
     plan["timeline"] = {an["source"]: memebrain.timeline(an) for an in analyses}
     from . import style as fxstyle  # which editing effects suit THIS recording (you can change them on the plan page)
     plan["fx"] = fxstyle.recommend(plan)
+    for k in copy["fx"]:  # effects the linked video uses
+        if k in plan["fx"]:
+            plan["fx"][k].update(on=True, why="the linked video does this")
     if want_long:  # the long video's first 10-15 s: hello + what this video is about (editable on the plan page)
         from . import introscript
         plan["intro"] = introscript.write(plan)
@@ -360,7 +412,8 @@ def _main(argv=None) -> int:
                        "min_minutes": cfg["long_video"]["min_minutes"], "max_minutes": cfg["long_video"]["max_minutes"],
                        "captions": not a.no_captions and cfg["speech"].get("captions", True),
                        "memes": not a.no_memes, "music": not a.no_music, "safe": not a.unsafe,
-                       "slowmo": a.slowmo, "kills_only": a.kills_only}
+                       "slowmo": a.slowmo, "kills_only": a.kills_only, "mode": mode, "mode_why": mode_why,
+                       "long_style": long_style}
     plan["copyright"] = copyright.audit(plan, cfg)
     (run_dir / "plan.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
     var.save()

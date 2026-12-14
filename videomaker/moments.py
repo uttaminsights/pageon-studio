@@ -400,47 +400,309 @@ def pick_moment_short(pool: list[dict], cfg: dict, durations: dict[str, float],
             "kills": best.get("signals", {}).get("kill", 0)}
 
 
-def pick_kill_shorts(pool: list[dict], cfg: dict, durations: dict[str, float]) -> list[dict]:
-    """The Shorts of a montage run. Each one has its OWN rule:
-      1. most kills without dying (one life)
-      2. multi-kills: triple kills first, then double kills (from other lives)
-      3. one moment: the best fight left, one continuous clip, full screen, 20 s
-      4+ the old card-deal montage of what is left."""
+def _free(pool: list[dict], used: list[dict], pad: float = 1.0) -> list[dict]:
+    return [m for m in pool if not any(u["source"] == m["source"] and u["start"] - pad < m["end"]
+                                       and m["start"] < u["end"] + pad for u in used)]
+
+
+def _lives(pool: list[dict], durations: dict[str, float]) -> dict[tuple, list[dict]]:
+    """Tight kill clips grouped by life (source, spawn time), each life in time order."""
+    lives: dict[tuple, list[dict]] = {}
+    for m in pool:
+        c = _tight(m, durations)
+        if c:
+            lives.setdefault((m["source"], m.get("play_start")), []).append(c)
+    for cs in lives.values():
+        cs.sort(key=lambda c: c["start"])
+    return lives
+
+
+def _kill_times(cs: list[dict]) -> list[float]:
+    return sorted(e["t"] for c in cs for e in c.get("events", []) if e["kind"] == "kill")
+
+
+def _single(base: dict, start: float, end: float, key: float, kind: str, events: list[dict],
+            lengths: list[int], durations: dict[str, float], **extra) -> dict | None:
+    """One unbroken clip, padded to the smallest Short length that fits (inside the same life first)."""
+    span = end - start
+    target = next((t for t in lengths if span <= t), None)
+    if target is None:
+        return None
+    need = target - span
+    life_start = base.get("play_start", 0.0)
+    before = min(need, max(0.0, start - life_start))
+    start -= before
+    end = min(durations.get(base["source"], end + need), end + need - before)
+    start = max(0.0, end - target)
+    kills = sum(1 for e in events if e["kind"] == "kill")
+    return {**base, "start": round(start, 2), "end": round(end, 2), "key": round(key, 2), "events": events,
+            "length": target, "kills": kills, "label": "multikill" if kills >= 2 else "hype",
+            "signals": {"kill": kills}, "short_kind": kind, **extra}
+
+
+def pick_round_short(pool, cfg, durations, used, ctx) -> dict | None:
+    """S&D: the round (= one life) with the most kills. 5 kills = an ACE."""
+    s = pick_streak_short(_free(pool, used), cfg, durations)
+    if s:
+        s["short_kind"] = "round"
+    return s
+
+
+def pick_fastest_short(pool, cfg, durations, used, ctx) -> dict | None:
+    """'4 KILLS IN 6 SECONDS': the fastest run of 3+ kills inside one life, as one unbroken clip."""
+    best = None
+    for (src, _), cs in _lives(_free(pool, used), durations).items():
+        ks = _kill_times(cs)
+        for i in range(len(ks)):
+            for j in range(i + 2, len(ks)):
+                span = ks[j] - ks[i]
+                if span > 20:
+                    break
+                rank = (j - i + 1, -span)
+                if best is None or rank > best[0]:
+                    best = (rank, cs, ks[i], ks[j])
+    if not best:
+        return None
+    _, cs, k0, k1 = best
+    evs = [e for c in cs for e in c.get("events", []) if k0 - 0.01 <= e["t"] <= k1 + 0.01]
+    secs = max(1, round(k1 - k0 + 0.49))
+    return _single(cs[0], max(cs[0].get("play_start", 0.0), k0 - 2.0), k1 + 1.5, k1, "fastest", evs,
+                   [15, 20, 30], durations, kill_span=secs,
+                   medals=sorted({m for c in cs for m in c.get("medals", [])}))
+
+
+def pick_longshot_short(pool, cfg, durations, used, ctx) -> dict | None:
+    """Only kills the game gave a Long Shot / Headshot medal: the best one closes it."""
+    lengths = sorted(cfg["shorts"].get("lengths", [30, 45, 60]))
+    clips = [c for c in (_tight(m, durations) for m in _free(pool, used))
+             if c and {"long shot", "headshot"} & set(c.get("medals", []))]
+    clips.sort(key=lambda c: (-("long shot" in c.get("medals", [])), -c["score"]))
+    if len(clips) < 2:
+        return None
+    chosen, total = [], 0.0
+    for c in clips:
+        if total >= 45:
+            break
+        chosen.append(c)
+        total += c["est"]
+    if total < lengths[0] * 0.6:
+        return None
+    best, hook = chosen[0], chosen[1]
+    middle = sorted(chosen[2:], key=lambda c: c["start"])
+    return _montage([hook] + middle + [best], _fit_length(total, lengths), "longshot")
+
+
+def pick_countdown_short(pool, cfg, durations, used, ctx) -> dict | None:
+    """TOP 5 (or 4 / 3) kills: #5 first, the best one is #1 at the end."""
+    lengths = sorted(cfg["shorts"].get("lengths", [30, 45, 60]))
+    clips = [c for c in (_tight(m, durations) for m in _free(pool, used)) if c]
+    clips.sort(key=lambda c: (-multi_level(c), -c["score"]))
+    for n in (5, 4, 3):
+        top = clips[:n]
+        if len(top) == n and sum(c["est"] for c in top) <= lengths[-1] + 3:
+            order = top[::-1]  # weakest first
+            return _montage(order, _fit_length(sum(c["est"] for c in order), lengths), "countdown")
+    return None
+
+
+def pick_egocheck_short(pool, cfg, durations, used, ctx) -> dict | None:
+    """EGO CHECK: a life with 3+ kills that ended in a death a few seconds after the last kill."""
+    deaths = {an["source"]: [e["t"] for e in an["events"] if e["kind"] == "death"]
+              for an in (ctx or {}).get("analyses", [])}
+    best = None
+    for (src, _), cs in _lives(_free(pool, used), durations).items():
+        ks = _kill_times(cs)
+        end = cs[0].get("play_end")
+        if len(ks) < 3 or end is None:
+            continue
+        died = next((d for d in deaths.get(src, []) if abs(d - end) <= 1.5 and 0 < d - ks[-1] <= 8), None)
+        if died is not None and (best is None or len(ks) > len(best[1])):
+            best = (cs, ks, died)
+    if not best:
+        return None
+    cs, ks, died = best
+    evs = [e for c in cs for e in c.get("events", [])] + [{"t": round(died, 2), "kind": "death", "text": ""}]
+    start = max(cs[0].get("play_start", 0.0), ks[0] - 2.5)
+    return _single(cs[0], start, died + 2.5, ks[-1], "egocheck", evs, [20, 30, 45, 60], durations,
+                   medals=sorted({m for c in cs for m in c.get("medals", [])}))
+
+
+def _pick_streak(pool, cfg, durations, used, ctx):
+    return pick_streak_short(_free(pool, used), cfg, durations)
+
+
+def _pick_montage(pool, cfg, durations, used, ctx):
+    more = pick_montage_shorts(_free(pool, used), {**cfg, "shorts": {**cfg["shorts"], "count": 1}}, durations)
+    if more:
+        more[0]["short_kind"] = "montage"
+    return more[0] if more else None
+
+
+SHORT_FORMATS = {  # name shown in the app, picker
+    "streak": ("Most kills without dying", _pick_streak),
+    "round": ("Best S&D round", pick_round_short),
+    "multikill": ("Triple + double kills only", lambda p, c, d, u, x: pick_multikill_short(p, c, d, u)),
+    "moment": ("One moment, no cuts", lambda p, c, d, u, x: pick_moment_short(p, c, d, u)),
+    "fastest": ("Fastest kills", pick_fastest_short),
+    "longshot": ("Long shots / headshots only", pick_longshot_short),
+    "countdown": ("Top 5 kills countdown", pick_countdown_short),
+    "egocheck": ("Ego check (streak, then died)", pick_egocheck_short),
+    "montage": ("Mixed kill montage", _pick_montage),
+}
+AUTO_FORMATS = {
+    "mp": ["streak", "multikill", "moment", "fastest", "longshot", "countdown", "egocheck", "montage"],
+    "snd": ["round", "moment", "multikill", "fastest", "longshot", "countdown", "montage"],
+}
+
+
+def pick_kill_shorts(pool: list[dict], cfg: dict, durations: dict[str, float], wanted: list[str] | None = None,
+                     mode: str = "mp", var=None, ctx: dict | None = None) -> list[dict]:
+    """The Shorts of a kill video. Each Short follows ONE format (most kills without dying, fastest kills,
+    top 5 countdown...). Formats you asked for come first, in your order; the rest are the formats used
+    least recently on this channel, so uploads don't all look the same. A huge streak (8+ kills in one
+    life) always gets its Short. Two Shorts never share footage."""
     count = cfg["shorts"]["count"]
+    swap = {"snd": {"streak": "round"}, "mp": {"round": "streak"}}[mode if mode in AUTO_FORMATS else "mp"]
+    asked = [swap.get(f, f) for f in (wanted or []) if f in SHORT_FORMATS]
+    auto = [f for f in AUTO_FORMATS.get(mode, AUTO_FORMATS["mp"]) if f not in asked]
+    if var is not None:
+        auto = var.order("short_format", auto)
+    if len(asked) < count:  # an exceptional streak is never left out
+        big = max((sum(c["signals"].get("kill", 0) for c in cs) for cs in _lives(pool, durations).values()),
+                  default=0)
+        head = "round" if mode == "snd" else "streak"
+        if big >= 8 and head in auto:
+            auto.remove(head)
+            auto.insert(0, head)
     out: list[dict] = []
-    s1 = pick_streak_short(pool, cfg, durations)
-    if s1:
-        out.append(s1)
-    if len(out) < count:
+    for f in asked + auto + ["montage"] * count:
+        if len(out) >= count:
+            break
         used = [c for s in out for c in (s.get("clips") or [s])]
-        s2 = pick_multikill_short(pool, cfg, durations, used)
-        if s2:
-            out.append(s2)
-    if len(out) < count:
-        used = [c for s in out for c in (s.get("clips") or [s])]
-        s3 = pick_moment_short(pool, cfg, durations, used)
-        if s3:
-            out.append(s3)
-    if len(out) < count:
-        used = [c for s in out for c in (s.get("clips") or [s])]
-        rest = [m for m in pool if not any(u["source"] == m["source"] and u["start"] - 1 < m["end"]
-                                           and m["start"] < u["end"] + 1 for u in used)]
-        more = pick_montage_shorts(rest, {**cfg, "shorts": {**cfg["shorts"], "count": count - len(out)}},
-                                   durations)
-        out += more
+        try:
+            s = SHORT_FORMATS[f][1](pool, cfg, durations, used, ctx)
+        except Exception as e:  # one format failing never stops the others
+            print(f"   ({SHORT_FORMATS[f][0]} Short skipped: {e})")
+            s = None
+        if s:
+            s.setdefault("short_kind", f)
+            out.append(s)
+            if var is not None:
+                var.mark("short_format", s["short_kind"])
+            print(f"   Short {len(out)}: {SHORT_FORMATS[s['short_kind']][0]}" + (" (you asked)" if f in asked else ""))
     return out[:count]
 
 
 def short_hook(m: dict) -> str:
     """The top text of a kill Short says what its rule found."""
-    if m.get("short_kind") == "streak":
-        return f"{m['kills']} KILLS WITHOUT DYING"
-    if m.get("short_kind") == "multikill":
+    kind, k = m.get("short_kind"), m.get("kills", 0)
+    if kind == "streak":
+        return f"{k} KILLS WITHOUT DYING"
+    if kind == "round":
+        return "ACE! 5 KILLS, ONE ROUND" if k >= 5 else f"{k} KILLS IN ONE ROUND"
+    if kind == "fastest":
+        return f"{k} KILLS IN {m.get('kill_span', m.get('length'))} SECONDS"
+    if kind == "countdown":
+        return f"MY TOP {len(m.get('clips') or [m])} KILLS"
+    if kind == "egocheck":
+        return f"{k} KILLS... THEN THIS"
+    if kind == "longshot":
+        meds = [set(c.get("medals", [])) for c in m.get("clips", [m])]
+        if all("long shot" in x for x in meds):
+            return "LONG SHOTS ONLY"
+        if all("headshot" in x for x in meds):
+            return "HEADSHOTS ONLY"
+        return "LONG SHOTS & HEADSHOTS"
+    if kind == "multikill":
         levels = [min(multi_level(c), 5) for c in m.get("clips", [m])]
         if min(levels) >= 2:  # nothing but multi-kills
             top, low = MULTI_WORD[max(levels)], MULTI_WORD[min(levels)]
             return f"{top}S ONLY" if top == low else f"{top}S & {low}S ONLY"
-    return f"{m['kills']} KILLS IN {m['length']} SECONDS"
+    return f"{k} KILLS IN {m['length']} SECONDS"
+
+
+# ------------------------------------------------------------------------------------- game mode
+MODE_NAMES = {"mp": "Multiplayer", "snd": "Search & Destroy"}
+
+
+def detect_mode(analyses: list[dict]) -> tuple[str, str]:
+    """Search & Destroy or normal multiplayer, from the recording itself. S&D = one life per round:
+    long breaks between lives (round end + next round), never more than 5 kills in a life (5 v 5), and
+    most lives do NOT end in a quick respawn. Multiplayer respawns every few seconds."""
+    import statistics
+    n, ended, gaps, kpl = 0, 0, [], []
+    for an in analyses:
+        r = [(a0, b0) for a0, b0 in (an.get("gameplay") or []) if b0 - a0 >= 8]
+        kills = [e["t"] for e in an["events"] if e["kind"] == "kill"]
+        deaths = [e["t"] for e in an["events"] if e["kind"] == "death"]
+        for i, (a0, b0) in enumerate(r):
+            kpl.append(sum(1 for k in kills if a0 - 0.5 <= k <= b0 + 0.5))
+            ended += any(abs(d - b0) <= 1.5 for d in deaths)
+            if i + 1 < len(r) and r[i + 1][0] - b0 <= 60:  # a longer break = the lobby between matches
+                gaps.append(r[i + 1][0] - b0)
+        n += len(r)
+    if n < 6 or not gaps:
+        return "mp", "too few lives to tell - treated as multiplayer"
+    gap, most = statistics.median(gaps), max(kpl)
+    if most <= 5 and gap >= 10 and ended / n < 0.5:
+        return "snd", f"one life per round (~{gap:.0f} s between lives, max {most} kills in a life)"
+    return "mp", f"you respawn every ~{gap:.0f} s" + (f", up to {most} kills in one life" if most > 5 else "")
+
+
+# ------------------------------------------------------------------------------------- full-video styles
+LONG_STYLES = {
+    "story": "Match by match",
+    "rounds": "Round by round (S&D)",
+    "lives": "Kills-without-dying runs",
+    "countdown": "Top kills countdown",
+    "montage": "Kill montage (best kill last)",
+}
+
+
+def life_runs(analyses: list[dict], cfg: dict) -> tuple[list[dict], float]:
+    """The 'kills without dying' video: your best lives, each played as one run from the first fight
+    to the last kill, smallest streak first and the biggest at the end."""
+    lv = cfg["long_video"]
+    lo, hi = lv["min_minutes"] * 60, lv["max_minutes"] * 60
+    runs = []
+    for an in analyses:
+        kills = sorted((e for e in an["events"] if e["kind"] == "kill"), key=lambda e: e["t"])
+        for a0, b0 in an.get("gameplay") or [(0.0, an["duration"])]:
+            ks = [e for e in kills if a0 - 0.5 <= e["t"] <= b0 + 0.5]
+            if len(ks) < 2:
+                continue
+            n = len(ks)
+            s, t = max(a0 + 0.3, ks[0]["t"] - 5.0), min(b0 + 0.5, ks[-1]["t"] + 2.5)
+            walk = sum(y["t"] - x["t"] - 8.5 for x, y in zip(ks, ks[1:]) if y["t"] - x["t"] > 20)  # jumped walks
+            meds = sorted({m.strip() for e in ks for m in e.get("text", "").split(",") if m.strip()})
+            runs.append({"source": an["source"], "start": round(s, 2), "end": round(t, 2), "key": round(ks[-1]["t"], 2),
+                         "label": "multikill", "score": round(10.0 * n + sum(e["strength"] for e in ks), 2),
+                         "signals": {"kill": n}, "kills": n, "play_start": a0, "play_end": b0, "quote": "",
+                         "captions": [], "medals": meds, "est": t - s - walk + 1.8,
+                         "events": [{"t": round(e["t"], 2), "kind": "kill", "text": e.get("text", "")} for e in ks]})
+    runs.sort(key=lambda m: -m["score"])
+    chosen, total = [], 30.0
+    for need in (3, 2):  # 3+ kill lives first; 2-kill lives only if the video is still too short
+        for m in runs:
+            if m["kills"] >= need and m not in chosen and total + m["est"] <= hi:
+                chosen.append(m)
+                total += m["est"]
+        if total >= lo:
+            break
+    chosen.sort(key=lambda m: m["score"])
+    return chosen, total
+
+
+def long_style_options(mode: str, pool: list[dict], analyses: list[dict], story_ok: bool) -> list[str]:
+    """The full-video styles this footage can carry."""
+    out = ["rounds" if mode == "snd" else "story"] if story_ok else []
+    big_lives = sum(1 for an in analyses for a0, b0 in an.get("gameplay") or []
+                    if sum(1 for e in an["events"] if e["kind"] == "kill" and a0 - 0.5 <= e["t"] <= b0 + 0.5) >= 3)
+    if big_lives >= 4:
+        out.append("lives")
+    if len(pool) >= 10:
+        out.append("countdown")
+    return out + ["montage"]
 
 
 def keep_big_matches(matches: list[dict], cfg: dict) -> list[dict]:
@@ -515,7 +777,7 @@ def match_story(clip: dict, cfg: dict, find_results: bool = True) -> list[dict]:
                 "source": clip["source"], "start": round(sg["start"], 2), "end": round(sg["end"], 2),
                 "key": round(ks[-1]["t"], 2), "label": "multikill" if n >= 2 else "hype", "score": round(score, 2),
                 "signals": {"kill": n}, "play_start": sg["life"][0], "play_end": sg["life"][1],
-                "quote": "", "captions": [], "medals": meds,
+                "quote": "", "captions": [], "medals": meds, "round": lives.index(sg["life"]) + 1,
                 "events": [{"t": round(e["t"], 2), "kind": "kill", "text": e.get("text", "")} for e in ks] + death_ev})
         res = None
         if find_results:

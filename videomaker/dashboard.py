@@ -225,6 +225,11 @@ def start_upload(run: str, file: str, meta: dict, mode: str, publish_at: datetim
 
 def auto_upload_run(run: str):
     """Auto mode: schedule every new video of a run at the next best free slot."""
+    if youtube.is_connected():  # what is really scheduled / posted on YouTube right now
+        try:
+            _load_channel()
+        except Exception:
+            pass
     taken = taken_slots()
     for r in list_runs():
         if r["name"] != run:
@@ -583,6 +588,18 @@ def api_analyze():
             "--long-minutes", f"{d['minutes'][0]:g}-{d['minutes'][1]:g}", "--brief", b.get("brief", "")[:500]]
     if d["gun"]:
         args += ["--gun", d["gun"]]
+    if d.get("short_styles"):
+        args += ["--short-styles", ",".join(d["short_styles"])]
+    if d.get("long_style"):
+        args += ["--long-style", d["long_style"]]
+    if d.get("mode"):
+        args += ["--mode", d["mode"]]
+    if d.get("reference"):  # "make it like this video"
+        args += ["--reference", d["reference"]]
+        if settings().get("pageon_login"):
+            args.append("--pageon-login")
+        if settings().get("cookies_browser"):
+            args += ["--cookies-browser", settings()["cookies_browser"]]
     if d["genre"] == "gunsmith" and not d["gun"]:
         return jsonify({"error": "For a gunsmith / loadout video, write which gun you used (e.g. 'AK117')."}), 400
     for flag, on in (("--no-memes", not d["memes"]), ("--no-music", not d["music"]),
@@ -639,7 +656,8 @@ def api_plan(run):
                     "spare": [_moment_view(m) for m in plan.get("spare", [])],
                     "shorts": [_moment_view(m) for m in plan["shorts"]], "estimated_seconds": round(est),
                     "rendered": plan.get("rendered"), "fx": plan.get("fx") or {},
-                    "intro": plan.get("intro") or {}, "voice_ready": _voice_ready()})
+                    "intro": plan.get("intro") or {}, "voice_ready": _voice_ready(),
+                    "reference": plan.get("reference")})
 
 
 def _voice_ready() -> bool:
@@ -663,6 +681,7 @@ def api_plan_update(run):
         for sm in plan["shorts"]:
             if sm.get("id") == sid:
                 sm["caption"] = str(text).strip()[:90]
+                sm["caption_tpl"] = None  # your own words: never changed by the app
     for k, on in (b.get("fx") or {}).items():  # editing style switches (speed ramps, replay...)
         if k in (plan.get("fx") or {}):
             plan["fx"][k]["on"] = bool(on)

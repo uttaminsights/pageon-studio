@@ -137,7 +137,9 @@ def _save_source(path: Path, info: dict) -> None:
     path.with_suffix(".source.json").write_text(json.dumps(keep, indent=1, ensure_ascii=False), encoding="utf-8")
 
 
-def download(url: str, dest: Path, cookies_browser: str = "", use_pageon_login: bool = False) -> Path:
+def download(url: str, dest: Path, cookies_browser: str = "", use_pageon_login: bool = False,
+             low_res: bool = False, max_seconds: float | None = None) -> Path:
+    """low_res + max_seconds: a small copy of at most `max_seconds` (used to study a reference video)."""
     import yt_dlp
     dest.mkdir(parents=True, exist_ok=True)
     url = clean_url(url)
@@ -159,6 +161,8 @@ def download(url: str, dest: Path, cookies_browser: str = "", use_pageon_login: 
                 continue
             extra = {"cookiefile": str(ck)}
         opts = {**_base_opts(dest), **extra}
+        if low_res:
+            opts["format"] = "bv*[height<=480]+ba/b[height<=480]/worst"
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=False)
@@ -171,7 +175,11 @@ def download(url: str, dest: Path, cookies_browser: str = "", use_pageon_login: 
                                         "Wait until the full replay is available (usually 1-6 hours), then try again.")
                 mins = (info.get("duration") or 0) / 60
                 print(f"Downloading: {info.get('title', '')[:70]}  ({mins:.0f} min)" + (f" [using {name}]" if extra else ""))
-                if mins > 60:
+                if max_seconds and (info.get("duration") or 0) > max_seconds + 60:
+                    from yt_dlp.utils import download_range_func
+                    a0 = min(60.0, info["duration"] - max_seconds)  # skip the channel intro
+                    opts["download_ranges"] = download_range_func(None, [(a0, a0 + max_seconds)])
+                if mins > 60 and not max_seconds:
                     print("   long stream - downloading may take a while; analysis uses the WHOLE stream.")
                 _progress(opts)
                 with yt_dlp.YoutubeDL(opts) as ydl2:

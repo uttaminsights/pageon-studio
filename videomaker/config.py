@@ -39,7 +39,7 @@ DEFAULTS = {
                "laugh_words": ["haha", "hahaha", "lol", "lmao", "laugh"]},
     "music": {"enabled": True, "volume": 0.18},
     "seo": {"season": "", "extra_tags": []},
-    "schedule": {"long_times": ["18:00"], "short_times": ["13:00", "19:30", "21:30"]},
+    "schedule": {"shorts_per_day": 2, "window_hours": 8},
     "loudness_lufs": -14,
     "memes": {
         "seed": None,

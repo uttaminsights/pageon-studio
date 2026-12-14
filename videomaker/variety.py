@@ -53,6 +53,10 @@ class Variety:
         self.rng.shuffle(opts)
         return sorted(opts, key=last_used)
 
+    def mark(self, key: str, value) -> None:
+        """Remember that `value` was used now (for order())."""
+        self.hist[key] = (self.hist.get(key, []) + [str(value)])[-60:]
+
     def style(self) -> dict:
         return {"grade": self.pick("grade", list(GRADES)), "transition": self.pick("transition", TRANSITIONS),
                 "intro": self.pick("intro", INTROS, avoid=1), "caption_color": self.pick("caption_color", CAPTION_COLORS)}

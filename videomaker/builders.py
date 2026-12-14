@@ -396,22 +396,31 @@ def counter_texts(kill_times: list[float], base: int, a: float, b: float, speed:
     return out
 
 
+def rank_tag(n: int, size: int = 96, y: str = "h*0.12") -> dict:
+    """Big green '#3' in the corner for the first 2 s of a countdown clip."""
+    return {"style": "custom", "text": f"#{n}", "size": size, "color": "0x39FF78", "box": "0x0B140E@0.72",
+            "x": "60", "y": y, "t0": 0.0, "t1": 2.0}
+
+
 def story_pieces(plan: dict, r, beat: float, heroes: set, add, gun: str) -> None:
-    """Match by match: title card -> the fights (dead time cut, live kill counter) -> VICTORY/DEFEAT."""
+    """Match by match: title card -> the fights (dead time cut, live kill counter) -> VICTORY/DEFEAT.
+    Round by round (S&D): the same, with ROUND n shown as each new round starts."""
     cuts_seed = str(plan.get("created", ""))
+    rounds = plan.get("long_style") == "rounds"
     for mt in plan["matches"]:
         segs = mt["segments"]
         if not segs:
             continue
         kills_all = sorted(e["t"] for sg in segs for e in sg.get("events", []) if e["kind"] == "kill")
         res = mt.get("result")
-        sub = " | ".join(x for x in (gun.upper(), f"{len(kills_all)} KILLS") if x)
+        sub = " | ".join(x for x in ("SEARCH & DESTROY" if rounds else "", gun.upper(), f"{len(kills_all)} KILLS")
+                         if x)
         frame = r.frame_at(segs[0]["source"], segs[0]["start"] + 1.0)
         add([{"kind": "card", "src": str(frame), "dur": 2.4, "blur": True, "zoom": "slow", "transition": "flash",
               "texts": [{"text": f"MATCH {mt['n']}", "t0": 0.1, "t1": 2.4, "style": "title"},
                         {"text": sub, "t0": 0.4, "t1": 2.4, "style": "subtitle"}]}], f"Match {mt['n']}")
         cuts = fresh_transitions(len(segs), seed=f"{cuts_seed}{mt['n']}")
-        count = 0
+        count, last_round = 0, None
         for i, sg in enumerate(segs):
             mine = [e["t"] for e in sg.get("events", []) if e["kind"] == "kill"]
             if id(sg) in heroes:  # one of the 3 best fights of the video: slow-mo on its last kill
@@ -429,10 +438,68 @@ def story_pieces(plan: dict, r, beat: float, heroes: set, add, gun: str) -> None
                 p["texts"] = list(p.get("texts") or []) + counter_texts(mine, count, a, b, sp)
                 count += sum(1 for k in mine if a <= k < b)
             count = max(count, sum(1 for k in kills_all if k <= sg["end"]))
+            if rounds and sg.get("round") and sg["round"] != last_round:
+                last_round = sg["round"]
+                ps[0]["texts"].append({"style": "custom", "text": f"ROUND {sg['round']}", "size": 54, "color": "white",
+                                       "box": "0x0B140E@0.72", "x": "56", "y": "h*0.18", "t0": 0.0, "t1": 2.2})
             add(ps)
         if res:  # the scoreboard banner, a quick dip in
             add([{"kind": "clip", "src": mt["source"], "start": max(0.0, res[0] - 0.3), "dur": 4.0,
                   "transition": "dip", "src_volume": 1.0, "texts": []}])
+
+
+def lives_pieces(plan: dict, items: list[dict], r, beat: float, add) -> None:
+    """Kills-without-dying runs: '5 KILLS WITHOUT DYING' card, then that whole life as one run with a live
+    kill counter (only walks of 20+ s without a kill are jumped). Smallest run first, the biggest last
+    (with the slow-mo on its final kill)."""
+    cuts = fresh_transitions(len(items), seed=str(plan.get("created", "")) + "lives")
+    for i, m in enumerate(items):
+        ks = sorted(e["t"] for e in m.get("events", []) if e["kind"] == "kill")
+        if not ks:
+            continue
+        frame = r.frame_at(m["source"], ks[-1])
+        add([{"kind": "card", "src": str(frame), "dur": 1.8, "blur": True, "zoom": "slow", "transition": "flash",
+              "texts": [{"text": f"{len(ks)} KILLS", "t0": 0.1, "t1": 1.8, "style": "title"},
+                        {"text": "WITHOUT DYING", "t0": 0.3, "t1": 1.8, "style": "subtitle"}]}],
+            f"{len(ks)} kills without dying")
+        spans, a = [], m["start"]
+        for k0, k1 in zip(ks, ks[1:]):
+            if k1 - k0 > 20:
+                spans.append((a, k0 + 2.5))
+                a = k1 - 6.0
+        spans.append((a, m["end"]))
+        count = 0
+        for j, (s0, s1) in enumerate(spans):
+            if i == len(items) - 1 and j == len(spans) - 1:  # the biggest run's last kill: the big moment
+                ps = montage_pieces(dict(m, start=s0, end=s1), beat, "flash", sfx=(m.get("meme") or {}).get("sfx"))
+                p0 = ps[0]
+                end0 = p0["start"] + p0["dur"]
+                if s0 < end0 - 0.3:
+                    p0["start"], p0["dur"] = s0, end0 - s0
+                    p0["reacts"] = _reacts(m, s0, end0, 1.0)
+            else:
+                ps = clean_pieces(m, (cuts[i] or "flash") if j else None, start=s0, end=s1)
+            for p in ps:
+                sp = p.get("speed", 1.0)
+                pa, pb = p["start"], p["start"] + p["dur"] * sp
+                p["texts"] = list(p.get("texts") or []) + counter_texts(ks, count, pa, pb, sp)
+                count += sum(1 for k in ks if pa <= k < pb)
+            add(ps)
+
+
+def countdown_pieces(plan: dict, items: list[dict], r, beat: float, add, heroes: set) -> None:
+    """Top N kills: #N first, #1 (the best) last, a big rank number on each clip."""
+    cuts = fresh_transitions(len(items), seed=str(plan.get("created", "")) + "count")
+    n = len(items)
+    for i, m in enumerate(items):
+        rank = n - i
+        if id(m) in heroes:
+            ps = montage_pieces(m, beat, cuts[i] or "flash", sfx=(m.get("meme") or {}).get("sfx"))
+        else:
+            ps = clean_pieces(m, cuts[i] if i else None)
+            ps[0]["_life"], ps[0]["_m"] = m.get("play_start", ps[0]["start"]), m
+        ps[0]["texts"] = list(ps[0].get("texts") or []) + [rank_tag(rank)]
+        add(ps, f"#{rank}")
 
 
 SECTION_TITLES = {"montage": ("KILL MONTAGE", "Kill montage"), "funny": ("FUNNY MOMENTS", "Funny moments"),
@@ -497,7 +564,9 @@ def render_long(plan: dict, cfg: dict, out_dir: Path, work: Path) -> Path:
     if best and cfg["long_video"].get("intro") and genre != "ranking":
         frame = r.frame_at(best["source"], best["key"])
         title = (f"BEST {gun.upper()} GUNSMITH" if genre == "gunsmith" else
-                 TITLE_TEXT.get(genre) or cfg["video_title"])
+                 {"lives": "KILLS WITHOUT DYING", "countdown": f"TOP {len(items)} KILLS",
+                  "rounds": "SEARCH & DESTROY"}.get(plan.get("long_style") or "")
+                 or TITLE_TEXT.get(genre) or cfg["video_title"])
         sub = plan.get("season") or cfg["channel_name"]
         intro_s = next((x["seconds"] for x in plan.get("sections") or [] if x["type"] == "intro"), None)
         talk = cfg["long_video"].get("channel_intro", True) and canvas.avatar and (intro_s is None or intro_s >= 15)
@@ -530,8 +599,12 @@ def render_long(plan: dict, cfg: dict, out_dir: Path, work: Path) -> Path:
         segs = [sg for mt in plan["matches"] for sg in mt["segments"]]
         heroes = {id(x) for x in sorted(segs, key=lambda x: -x.get("score", 0))[:3]}
         story_pieces(plan, r, beat, heroes, add, gun)
-    for i, m in enumerate(items if genre != "ranking" and not plan.get("matches") and not plan.get("sections")
-                          else []):
+    elif plan.get("long_style") == "lives":
+        lives_pieces(plan, items, r, beat, add)
+    elif plan.get("long_style") == "countdown":
+        countdown_pieces(plan, items, r, beat, add, heroes)
+    own_style = plan.get("matches") or plan.get("sections") or plan.get("long_style") in ("lives", "countdown")
+    for i, m in enumerate(items if genre != "ranking" and not own_style else []):
         counter[m["label"]] = counter.get(m["label"], 0) + 1
         name = f"{LABEL_NAMES[m['label']]} #{counter[m['label']]}"
         if genre in ("montage", "gunsmith"):
@@ -740,7 +813,7 @@ def montage_short_pieces(m: dict, beat: float, first_texts: list, sfx: str | Non
     # Give the clips a little more build-up instead (the fight starting), inside the same life.
     # a "kills without dying" Short is ONE life: the walk-up between its fights is part of the story,
     # so its clips may get a longer build-up (never reaching back into the previous clip's footage)
-    streak = m.get("short_kind") == "streak"
+    streak = m.get("short_kind") in ("streak", "round")
     step, lead_cap = (2.0, 12.0) if streak else (0.75, 4.0)
     for rnd in range(10 if streak else 6):
         if short <= 0.05:
@@ -765,6 +838,9 @@ def montage_short_pieces(m: dict, beat: float, first_texts: list, sfx: str | Non
     if short > 0.05:  # still short: one beat after the final kill, never past the end of that life
         room = max(0.0, c.get("play_end", 1e9) - 0.3 - (last["start"] + last["dur"] * last.get("speed", 1)))
         last["dur"] += min(short, room, 2.0)
+    if m.get("short_kind") == "countdown":  # #5 ... #1 on each clip (numbered after any clip was dropped)
+        for gi, g in enumerate(groups):
+            g[0]["texts"] = list(g[0].get("texts") or []) + [rank_tag(len(groups) - gi, 64, "h*0.40")]
     pieces = [p for g in groups for p in g]
     for p in pieces:
         if p["kind"] == "clip" and p.get("speed", 1) == 1:
@@ -932,6 +1008,9 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
             last["dur"] += after
             for p in (first, last):  # the shots moved: recompute when the avatar reacts
                 p["reacts"] = _reacts(m, p["start"], p["start"] + p["dur"], 1.0)
+    if m.get("caption") and m.get("caption_tpl"):  # numbers from the finished edit, not the plan
+        from . import captions as captions_mod
+        m["caption"] = captions_mod.refresh(m) or m["caption"]
     if m.get("caption"):  # the caption opens the Short and goes away after ~3 s, so the gameplay stays clear
         t = 0.0
         for p in pieces:
