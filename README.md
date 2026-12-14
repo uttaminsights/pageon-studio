@@ -88,8 +88,8 @@ Audience → **Publish app** → Confirm. Then the YouTube sign-in no longer exp
 "unverified app" screen once when you connect - click Advanced → Go to Pageon Studio).
 
 **Settings you may want to change** (`config.yaml`, open with Notepad, save, done - the Studio picks it up):
-`schedule: max_days_ahead` (videos go live within N days), `short_times` / `long_times` (US times, in India time),
-`india_times` (used when no US time is free), `series: name` ("ROAD TO 10K" after 1,000 subs).
+`schedule: shorts_per_day` (Shorts spread evenly, ~9 h apart at 2 a day), `window_hours` (a new video goes live
+within this many hours, at the best viewer hour - checked against everything already scheduled/posted on YouTube), `series: name` ("ROAD TO 10K" after 1,000 subs).
 
 ---
 

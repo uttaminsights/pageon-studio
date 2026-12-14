@@ -15,49 +15,82 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 HISTORY = ROOT / "caption_history.json"
 
+# Every line only says what really happened in the Short - nothing about what the enemies did or
+# thought (we can't see that). A line can carry a rule ("multi>=3", "died", "longshot"...) and is only
+# used when the Short's facts match it. Questions ("Rate this 1-10") are always true.
 LINES = {
     "streak": [
-        "They kept respawning. I kept clicking.",
-        "{k} kills and nobody could touch me",
-        "The enemy team forgot I exist",
-        "When the lobby can't find you",
-        "One life. {k} kills. Zero panic.",
-        "They really sent everyone at me",
-        "POV: you're the final boss of this lobby",
-        "Nobody told them I was here",
+        ("{k} kills, one life", ""), ("One life. {k} kills. Zero deaths.", ""),
+        ("{k} kills in a row without dying", ""), ("Count the kills: {k} without dying", ""),
+        ("{k} kills in one life, with a {multi_word}", "multi>=3"),
+        ("{k} kills without dying - one from across the map", "longshot"),
+        ("Rate this streak 1-10", ""),
+    ],
+    "round": [
+        ("{k} kills in one round", ""), ("One round, {k} kills", ""),
+        ("Full ACE: all 5 in one round", "k>=5"), ("Clutch or kick? {k} kills in one round", ""),
     ],
     "multikill": [
-        "They pushed together. Big mistake.",
-        "One mag, whole squad gone",
-        "When the whole team runs at you",
-        "They came as a team, left as a killfeed",
-        "Wait for the last one",
-        "Rate these 1-10",
-        "Every time they group up...",
-        "Bro they lined up for me",
+        ("Only multi-kills in this one", "all_multi"), ("{multi_word} at the end", "multi>=3"),
+        ("{n} fights, {k} kills", "n>=2"), ("Which one was the cleanest?", ""), ("Rate these 1-10", ""),
     ],
     "moment": [
-        "They thought they had me",
-        "Watch what happens when they push me",
-        "Wait for it...",
-        "This is why I don't rotate",
-        "How did this work",
-        "Bro really thought he was safe",
-        "I didn't plan any of this",
+        ("Wait for the last kill", "k>=1"), ("{k} kills in one fight", "k>=2"),
+        ("Rate this play 1-10", ""), ("Long shot to finish it", "longshot"), ("{multi_word} in one fight", "multi>=3"),
+    ],
+    "fastest": [
+        ("{k} kills in {s} seconds", ""), ("Count how fast: {k} kills in {s} s", ""),
+        ("{k} kills before {s} seconds were up", ""),
+    ],
+    "countdown": [
+        ("My top {n} kills from one session", ""), ("Which one is your #1?", ""), ("Wait for #1", ""),
+    ],
+    "egocheck": [
+        ("{k} kills... and then this happened", "died"), ("{k} kill streak, then the game humbled me", "died"),
+        ("Celebrated too early after {k} kills", "died"),
     ],
     "longshot": [
-        "He really thought he was safe over there",
-        "From across the map",
-        "Long range? Not safe either.",
+        ("Long shots only", "all_longshot"), ("Headshots only", "all_headshot"),
+        ("{n} long-range kills", "all_longshot"), ("Rate these shots 1-10", ""),
+    ],
+    "montage": [
+        ("Rate these {k} kills 1-10", ""), ("{k} kills from one session", ""), ("Which kill was the best?", ""),
     ],
 }
 
 
+def facts(m: dict) -> dict:
+    """What the app really read in this Short (kills, medals, deaths)."""
+    from .moments import MULTI_WORD, multi_level
+    clips = m.get("clips") or [m]
+    evs = [e for c in clips for e in c.get("events", [])] or m.get("events", [])
+    meds = [set(c.get("medals") or []) for c in clips]
+    multi = max((multi_level(c) for c in clips), default=1)
+    k = m.get("kills") or sum(1 for e in evs if e["kind"] == "kill") or m.get("signals", {}).get("kill", 0)
+    return {"k": k, "n": len(clips), "s": m.get("kill_span") or m.get("length") or 0, "multi": multi,
+            "multi_word": MULTI_WORD.get(min(multi, 5), "multi-kill").title(),
+            "died": any(e["kind"] == "death" for e in evs),
+            "longshot": any("long shot" in x for x in meds), "all_longshot": all("long shot" in x for x in meds),
+            "all_headshot": all("headshot" in x for x in meds),
+            "all_multi": all(multi_level(c) >= 2 for c in clips)}
+
+
+def _fits(rule: str, f: dict) -> bool:
+    if not rule:
+        return True
+    if ">=" in rule:
+        key, val = rule.split(">=")
+        return f.get(key, 0) >= float(val)
+    return bool(f.get(rule))
+
+
 def write(m: dict, seed: str = "") -> str:
     kind = m.get("short_kind") or ("multikill" if m.get("clips") else "moment")
-    if kind == "moment" and "long shot" in (m.get("medals") or []):
-        kind = "longshot"
-    pool = LINES.get(kind) or LINES["moment"]
+    f = facts(m)
+    if kind == "moment" and f["longshot"]:
+        kind = "longshot" if f["all_longshot"] else kind
+    pool = [t for t, rule in LINES.get(kind) or LINES["moment"] if _fits(rule, f)]
+    pool = pool or [t for t, rule in LINES["moment"] if _fits(rule, f)] or ["Rate this play 1-10"]
     try:
         recent = json.loads(HISTORY.read_text(encoding="utf-8"))[-12:]
     except Exception:
@@ -65,8 +98,21 @@ def write(m: dict, seed: str = "") -> str:
     rng = random.Random(seed + kind)
     fresh = [x for x in pool if x not in recent] or pool
     line = rng.choice(fresh)
+    m["caption_tpl"] = line  # filled in again from the finished edit (refresh), so the numbers stay true
     try:
         HISTORY.write_text(json.dumps((recent + [line])[-30:], indent=0), encoding="utf-8")
     except Exception:
         pass
-    return line.format(k=m.get("kills") or m.get("signals", {}).get("kill", 0))
+    return line.format(**f)
+
+
+def refresh(m: dict) -> str | None:
+    """The same caption line with the numbers of the FINISHED Short (clips may have been dropped to fit
+    30/45/60 s). None = the line no longer fits, keep what was there."""
+    tpl = m.get("caption_tpl")
+    if not tpl:
+        return None
+    f = facts(m)
+    kind = m.get("short_kind") or "moment"
+    rule = next((r for t, r in LINES.get(kind, []) + LINES["moment"] if t == tpl), "")
+    return tpl.format(**f) if _fits(rule, f) else None

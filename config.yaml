@@ -67,12 +67,11 @@ seo:
   season: ""          # e.g. "Season 11 2026" - added to titles/tags
   extra_tags: ["pageon", "pageon legacy"]
 
-schedule:             # suggested publish times in YOUR local time (India)
-  # US evening (6-9 PM New York) = early morning in India
-  max_days_ahead: 2    # every video goes live within the next 2 days (never later)
-  india_times: ["19:00", "20:00", "21:00", "18:00"]  # used only when no good US time is free in those 2 days
-  long_times: ["05:30"]
-  short_times: ["04:30", "06:30", "22:30"]
+schedule:             # when videos go live (times are YOUR local time, India)
+  shorts_per_day: 2    # Shorts are spread evenly: at most this many in any 24 h, ~9 h apart (never 3 one day, 0 the next)
+  window_hours: 8      # a new video goes live within 8 h of the first free moment (made in the morning = live today)
+  # hour_score: [24 numbers 0-1, one per hour from 00:00]  # optional: your own best hours from YouTube Studio
+  # (default: US evening 04:30-08:30 + India prime time 19-23 h are best)
 
 analysis:
   loud_spike_db: 9.0              # lower = finds more moments (but more boring ones)
