@@ -17,6 +17,20 @@ Runs 100% on your own Windows PC: no paid AI, no subscriptions, no cloud server.
 
 <p align="center"><img src="docs/images/home.png" alt="Pageon Studio home screen" width="90%"></p>
 
+## 🆕 What's new in Pageon Studio 2.0 (15 Dec 2026)
+
+- **Moment brain** - every fight gets a kind: 💥 nade / molotov wipe (heard by its explosion sound), 🔥 rampage
+  (5+ in one life), ⚡ multi-kill, 🎯 sniper, 🔪 knife, 🧠 clutch (saves, low HP), 👑 took their best player, 😤 revenge -
+  from all 15 medals the game shows. Each gets a "would you stop scrolling" score; walking and deaths score zero.
+- **New Short styles** - Nade / molotov wipes (made first whenever a nade wipe is found), Clutch moments, Revenge tour.
+- **Moment reel** (plan page) - the 12 best moments by kind; ▶ watch, ✕ Skip, then **↻ Re-pick Shorts** (a second, no re-scan).
+- **Edit look** (plan page) - ✨ App picks · 🎮 Clean · ⏩ Velocity · 😂 Meme, one click for the whole plan.
+- **Learning loop** - every upload is remembered in `video_ledger.json`; every 6 h the app reads the views and puts the
+  Short style that works best on your channel first. **📈 This week on YouTube** on Home shows views, best / worst Short, tip.
+- **Titles never repeat** - a Short's title comes from what is in it ("6 Kills, One Nade 💥") and never reuses a title
+  the channel already has.
+- **What to make** switches on the Make page; Shorts are never padded with walking or deaths.
+
 ## ✨ What it does
 
 | | |
@@ -100,9 +114,13 @@ within this many hours, at the best viewer hour - checked against everything alr
 2. **Copy** the video into the **`input`** folder (cable → Apple iPhone → DCIM, or the free **LocalSend** app).
 3. Open **Pageon Studio** → **Make videos from my recording** → **Start** → choose the recording.
    The bar at the top always shows where you are: **① Recording → ② Check the plan → ③ Making → ④ Upload → ⑤ Finish**.
-4. The request box is **already filled in** (*kill montage, 3 shorts, 8 min video*). Change it only if you want
-   something else, e.g. *"funny video, 3 shorts, 10 min"*, *"montage, holger 26"*, *"no music"*, *"no memes"*,
-   or a structure like *"10 second intro, then 2 minutes of kill montage, then 2 minutes of funny moments"*.
+4. **What to make** - your switches, the app makes exactly this (it remembers your last choice):
+   video type · how many Shorts (or none) · Short length (30 / 45 / 60 s, pick one or more) · a style for
+   each Short (or "App picks") · full video on/off + minutes · "never show my deaths".
+   Shorts are filled with kills only: if there isn't enough action for the length, the Short ends early
+   instead of showing walking or deaths.
+   **Anything else?** (optional) - write it in words, e.g. *"2 shorts, one long shots, one most kills without
+   dying, 45 or 60 sec"*. Your words move the switches; if you only ask for Shorts, there is no full video.
    Press **🔍 Find my best kills**.
 5. **② Check the plan**: you see what will be made (2 Shorts + 1 video). Press **✅ Make my videos**.
    (Want other moments? Open "Change the plan" - optional.) While videos are being made the app shows **one

@@ -783,10 +783,18 @@ def montage_short_pieces(m: dict, beat: float, first_texts: list, sfx: str | Non
                 end0 = ps[0]["start"] + ps[0]["dur"]
                 if want < end0 - 0.3:
                     ps[0]["start"], ps[0]["dur"] = want, end0 - want
+                lim = c.get("play_end", 1e9) - 0.4  # died right after the best kill: stop before the death screen
+                for p in ps:
+                    sp = p.get("speed", 1)
+                    if p["start"] + p["dur"] * sp > lim:
+                        p["dur"] = max(0.0, (lim - p["start"]) / sp)
+                ps = [p for p in ps if p["dur"] > 0.12] or ps[:1]
             else:  # the first clip opens 0.8 s before a kill: action in the first second
                 lead = 0.8 if i == 0 else 1.0
+                # ends 0.6 s after the kill - earlier if you died right after it (a trade): no death screen
+                end = max(ks[-1] + 0.15, min(ks[-1] + 0.6, c.get("play_end", 1e9) - 0.4))
                 ps = clean_pieces(c, "flash" if i == 0 else trs[i], first_texts if i == 0 else None,
-                                  start=max(c.get("play_start", 0.0), ks[0] - lead), end=ks[-1] + 0.6)
+                                  start=max(c.get("play_start", 0.0), ks[0] - lead), end=end)
             for p in ps:
                 p["_clip"] = c
             out.append(ps)
@@ -795,7 +803,8 @@ def montage_short_pieces(m: dict, beat: float, first_texts: list, sfx: str | Non
     groups = build(clips)
     total = lambda gs: sum(p["dur"] for g in gs for p in g)  # noqa: E731
     while total(groups) > target + 0.05 and len(clips) > 2:  # too long: drop the weakest middle clip
-        clips.remove(min(clips[1:-1], key=lambda c: c["score"]))
+        # (a "without dying" Short keeps every fight of its best life: other runs go first)
+        clips.remove(min(clips[1:-1], key=lambda c: (bool(c.get("_best_life")), c["score"])))
         groups = build(clips)
     over = total(groups) - target
     for g in groups[1:-1]:  # trim build-ups, never closer than 0.5 s to a clip's first kill
@@ -814,8 +823,9 @@ def montage_short_pieces(m: dict, beat: float, first_texts: list, sfx: str | Non
     # a "kills without dying" Short is ONE life: the walk-up between its fights is part of the story,
     # so its clips may get a longer build-up (never reaching back into the previous clip's footage)
     streak = m.get("short_kind") in ("streak", "round")
-    step, lead_cap = (2.0, 12.0) if streak else (0.75, 4.0)
-    for rnd in range(10 if streak else 6):
+    # (short build-ups only: the fight starting, never half a minute of walking)
+    step, lead_cap = (1.0, 5.0) if streak else (0.5, 3.0)
+    for rnd in range(10):
         if short <= 0.05:
             break
         for gi, g in enumerate(groups[1:], 1):
@@ -835,9 +845,9 @@ def montage_short_pieces(m: dict, beat: float, first_texts: list, sfx: str | Non
                 short -= add
     last = groups[-1][-1]
     c = last["_clip"]
-    if short > 0.05:  # still short: one beat after the final kill, never past the end of that life
-        room = max(0.0, c.get("play_end", 1e9) - 0.3 - (last["start"] + last["dur"] * last.get("speed", 1)))
-        last["dur"] += min(short, room, 2.0)
+    if short > 0.05:  # still short: one beat after the final kill, never near the end of that life (= your death)
+        room = max(0.0, c.get("play_end", 1e9) - 0.8 - (last["start"] + last["dur"] * last.get("speed", 1)))
+        last["dur"] += min(short, room, 1.5)
     if m.get("short_kind") == "countdown":  # #5 ... #1 on each clip (numbered after any clip was dropped)
         for gi, g in enumerate(groups):
             g[0]["texts"] = list(g[0].get("texts") or []) + [rank_tag(len(groups) - gi, 64, "h*0.40")]
@@ -874,7 +884,10 @@ def _meme_editor(cfg: dict, plan: dict):
 
 REACT_LINES = {"kill": ["Too easy.", "Let's go!", "That's clean.", "Yeah, that's it.", "Easy."],
                "longshot": ["From all the way over there.", "Did not see that coming, huh?"],
-               "multi": ["Who's next?", "Line them up.", "That's a team wipe."]}
+               "multi": ["Who's next?", "Line them up.", "That's a team wipe."],
+               "nade": ["Should've spread out.", "Fire in the hole!", "One nade. That's all it took."],
+               "clutch": ["Got your back.", "Not today.", "That one was for the team."],
+               "revenge": ["Remember me?", "Payback.", "You thought that was over?"]}
 
 
 def voice_over(pieces: list[dict], wav: Path, at: float, fps: int, vol: float = 1.7) -> None:
@@ -922,8 +935,11 @@ def short_voice(pieces: list[dict], m: dict, cfg: dict, work: Path, fps: int) ->
         t += dur
     if hit is None:
         hit = max(3.0, t - 3.5)
-    meds = set(m.get("medals") or [])
-    kind = "longshot" if "long shot" in meds else "multi" if (m.get("kills") or 0) >= 3 else "kill"
+    best = (m.get("clips") or [m])[-1]  # the reaction is about the kill it lands on: the last, slow-mo one
+    meds = set(best.get("medals") or [])
+    sk = m.get("short_kind")
+    kind = (sk if sk in ("nade", "clutch", "revenge") else "longshot" if "long shot" in meds
+            else "multi" if len([e for e in best.get("events", []) if e["kind"] == "kill"]) >= 2 else "kill")
     line = random.Random(str(m.get("start")) + kind).choice(REACT_LINES[kind])
     wav = tts.speak(line, work, lv.get("voice", "am_michael"), lv.get("voice_speed", 1.1))
     if wav and hit > 3.5:
@@ -987,15 +1003,17 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
             p["reacts"] = _reacts(m, p["start"], p["start"] + p["dur"], 1.0)
     else:
         pieces = moment_pieces(m, meme or None, r, cfg["speech"].get("captions", True), tr, first_texts=first)
-    # exact length (30/45/60 s): if the edit came out short, show more play before and after
+    # exact length (30/45/60 s): if the edit came out short, show a little more play before and after -
+    # only inside the same life (never your death, the killcam or the next spawn). A montage Short was
+    # already fitted by montage_short_pieces (it ends with the action instead of being padded).
     target = m.get("length")
     gap = (target or 0) - sum(p["dur"] for p in pieces)
-    if gap > 0.2:
+    if gap > 0.2 and not m.get("clips"):
         src_len = ff.probe(m["source"]).duration
         clips = [p for p in pieces if p["kind"] == "clip" and p.get("speed", 1) == 1]
         if clips:
             first, last = clips[0], clips[-1]
-            before = min(gap * 0.3, 3.0, first["start"])  # fast start: the hook is the first 2 s
+            before = min(gap * 0.3, 3.0, max(0.0, first["start"] - m.get("play_start", 0.0)))  # fast start
             first["start"] -= before
             first["dur"] += before
             for t in first.get("texts", []):  # hook / captions keep their place in the shot
@@ -1004,8 +1022,11 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
             for t in first.get("texts", []):
                 if t.get("style") == "hook":
                     t["t0"], t["t1"] = 0, 3.0  # the hook always opens the Short
-            after = min(gap - before + 0.5, max(0.0, src_len - (last["start"] + last["dur"])))
+            life_end = src_len if m.get("short_kind") == "egocheck" else min(src_len, m.get("play_end", 1e9) - 0.5)
+            after = min(gap - before + 0.5, max(0.0, life_end - (last["start"] + last["dur"] * last.get("speed", 1))))
             last["dur"] += after
+            if gap - before - after > 0.3:  # not enough play in this life: the Short ends with the action
+                m["length"] = target = round(sum(p["dur"] for p in pieces), 2)
             for p in (first, last):  # the shots moved: recompute when the avatar reacts
                 p["reacts"] = _reacts(m, p["start"], p["start"] + p["dur"], 1.0)
     if m.get("caption") and m.get("caption_tpl"):  # numbers from the finished edit, not the plan

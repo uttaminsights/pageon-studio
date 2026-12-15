@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pageon road to 100K</title>
+<meta name="claude:search" content="A visual growth plan for a Call of Duty Mobile YouTube channel: the climb from 4 to 1,000 subscribers by March 2027 and on to 100K. Shows the daily one-hour recording loop, which gameplay moments the editing app must detect, a coding roadmap, posting plan, milestones and a weekly checklist. Dark esports style in black and bright green.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Teko:wght@500;600&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07100b;--bg2:#0d1a12;--card:#112117;--line:#1f3a29;--ink:#eef6f0;--mut:#9db5a5;--g:#39ff78;--gd:#0f3a20;--hot:#ff4d5e;--sky:#58c7ff}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Teko,Impact,sans-serif;font-weight:600;line-height:1.05;margin:0;letter-spacing:.5px}
+h1{font-size:clamp(40px,6vw,64px)}h2{font-size:clamp(32px,4vw,46px);margin-bottom:6px}h3{font-size:26px}
+p{margin:.4em 0}
+a{color:var(--g)}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.alt{background:var(--bg2)}
+.lead{color:var(--mut);max-width:70ch}
+.nav{position:sticky;top:0;z-index:5;background:#07100bee;border-bottom:1px solid var(--line);display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);backdrop-filter:blur(6px)}
+.nav a{flex:none;color:var(--mut);text-decoration:none;font-weight:600;font-size:14px;padding:8px 12px;border-radius:9px}
+.nav a:hover,.nav a:focus-visible{color:var(--ink);background:var(--card)}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(18px,3vw,40px);align-items:center}
+.big{font-family:Teko,Impact,sans-serif;font-size:clamp(56px,9vw,104px);line-height:.9;color:var(--g)}
+.figs{display:flex;flex-wrap:wrap;gap:22px;margin-top:18px}
+.figs div b{display:block;font-family:Teko,Impact,sans-serif;font-size:40px;line-height:1}
+.figs div span{color:var(--mut);font-size:14px}
+#road{width:100%;height:clamp(300px,42vw,470px);display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin-top:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.card h3{margin-bottom:4px}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--gd);color:var(--g);margin:2px 4px 2px 0}
+.tag.new{background:#3a1218;color:var(--hot)}
+.tag.s{background:#0d2a3a;color:var(--sky)}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;margin-top:20px;counter-reset:f}
+.flow div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;position:relative}
+.flow div::before{counter-increment:f;content:counter(f);position:absolute;top:10px;right:12px;font-family:Teko,sans-serif;font-size:30px;color:var(--g);opacity:.55}
+.flow b{display:block;font-size:17px}.flow span{color:var(--mut);font-size:14px}
+.rows{display:grid;gap:9px;margin-top:16px}
+.row{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 60px;gap:12px;align-items:center;font-size:15px}
+.bar{height:22px;background:#0a160f;border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--g);border-radius:6px}
+.bar i.h{background:var(--hot)}.bar i.s{background:var(--sky)}
+.row em{font-style:normal;font-weight:800;text-align:right}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:600;font-size:13px}
+.scroll{overflow-x:auto}
+.phase{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--line)}
+.phase .when{font-family:Teko,sans-serif;font-size:28px;color:var(--g);line-height:1}
+.phase ul{margin:6px 0 0;padding-left:18px}.phase li{margin:3px 0}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:18px}
+.day{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 8px;font-size:13px;min-height:130px}
+.day b{display:block;font-size:15px;margin-bottom:6px}
+.chip{display:block;border-radius:7px;padding:3px 6px;margin:4px 0;font-weight:600}
+.c-rec{background:#2a2410;color:#ffd84a}.c-sh{background:var(--gd);color:var(--g)}.c-lg{background:#0d2a3a;color:var(--sky)}
+.no{border-left:4px solid var(--hot)}
+.ok{border-left:4px solid var(--g)}
+.check label{display:flex;gap:12px;align-items:flex-start;padding:11px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);margin:7px 0;cursor:pointer;min-height:44px}
+.check input{width:20px;height:20px;accent-color:#39ff78;margin-top:2px;flex:none}
+.check input:checked+span{color:var(--mut);text-decoration:line-through}
+.note{font-size:13px;color:var(--mut);margin-top:10px}
+.mile{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin-top:18px}
+.mile div{border-radius:16px;padding:16px;background:var(--card);border:1px solid var(--line)}
+.mile b{font-family:Teko,sans-serif;font-size:42px;line-height:1;color:var(--g);display:block}
+.mile small{color:var(--mut);font-size:13px;display:block;margin-bottom:6px}
+.callout{background:var(--g);color:#04170a;border-radius:18px;padding:20px 22px;margin-top:22px}
+.callout h3{color:#04170a}
+@media(max-width:820px){.hero{grid-template-columns:1fr}.week{grid-template-columns:repeat(2,minmax(0,1fr))}.row{grid-template-columns:minmax(0,1fr) 60px}.row .bar{grid-column:1/-1;grid-row:2}.phase{grid-template-columns:1fr;gap:4px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<nav class="nav" aria-label="Sections">
+  <a href="#goal">Goal</a><a href="#loop">Daily loop</a><a href="#brain">Moment brain</a><a href="#build">Build roadmap</a>
+  <a href="#post">Posting week</a><a href="#content">Content</a><a href="#money">Milestones</a><a href="#score">Scoreboard</a><a href="#rules">Rules</a><a href="#todo">This week</a>
+</nav>
+
+<!-- ============ HERO ============ -->
+<section class="band" id="goal"><div class="in hero">
+  <div>
+    <h1>Pageon road to 100K</h1>
+    <div class="big">4 → 1,000</div>
+    <p class="lead">by <b>31 March 2027</b>. That is about <b>9–10 new subscribers a day</b>, starting today. The engine: one hour of gameplay → the app finds the real moments → 2 Shorts a day + 2 searchable long videos a week, posted when the US is awake.</p>
+    <div class="figs">
+      <div><b id="days">106</b><span>days left</span></div>
+      <div><b>996</b><span>subscribers to win</span></div>
+      <div><b>~66</b><span>per week needed</span></div>
+    </div>
+  </div>
+  <svg id="road" role="img" aria-label="Milestone road from 4 subscribers today to 100,000"></svg>
+</div></section>
+
+<!-- ============ LOOP ============ -->
+<section class="band alt" id="loop"><div class="in">
+  <h2>Your daily loop takes 75 minutes of your time</h2>
+  <p class="lead">You play and press a few buttons; the app does the finding and editing while you sleep or study. Every step below already exists except the ones marked <span class="tag new">to build</span>.</p>
+  <div class="flow">
+    <div><b>Play 50–60 min</b><span>iPhone Screen Recording, ranked MP. Warm up 10 min first (not recorded).</span></div>
+    <div><b>Drop the file</b><span>LocalSend → input folder. 1 min.</span></div>
+    <div><b>Moment brain scans</b><span>~10 min. Finds streaks, multi-kills, nades, long shots, funny deaths. <span class="tag new">upgrade</span></span></div>
+    <div><b>You pick, 2 min</b><span>A reel of the top 12 moments with 3-second previews: keep / skip. <span class="tag new">to build</span></span></div>
+    <div><b>App edits</b><span>~25 min unattended. Shorts + long video parts.</span></div>
+    <div><b>Watch + upload</b><span>5 min. Scheduled for US evening automatically.</span></div>
+    <div><b>Reply to comments</b><span>5 min the next day. Pin a question on every video.</span></div>
+  </div>
+</div></section>
+
+<!-- ============ MOMENT BRAIN ============ -->
+<section class="band" id="brain"><div class="in">
+  <h2>The app must find moments, not clips</h2>
+  <p class="lead">Measured from your 4 recordings (Dec 10–14, about 50 min each): every hour you already create enough material. The fix is <b>recognising what kind of moment it is</b> and giving each its own edit.</p>
+  <div class="rows" id="perhour"></div>
+  <p class="note">Per recording, averaged. The app reads 15 different medals on screen today but only uses 4 of them in edits.</p>
+
+  <div class="grid" id="moments"></div>
+</div></section>
+
+<!-- ============ BUILD ============ -->
+<section class="band alt" id="build"><div class="in">
+  <h2>Build roadmap: four upgrades, in this order</h2>
+  <p class="lead">Each phase makes the next video better on its own. All of it stays free and offline on your laptop.</p>
+  <div id="phases"></div>
+</div></section>
+
+<!-- ============ POSTING WEEK ============ -->
+<section class="band" id="post"><div class="in">
+  <h2>A posting week: 14 Shorts + 2 long videos</h2>
+  <p class="lead">Record every day if you can, every other day at minimum: one hour gives about 3 good Shorts and 2–3 minutes of long-video material. Post Shorts at <b>6 PM and 9 PM New York</b> (4:30 AM and 7:30 AM India) and long videos at 6 PM New York. The app already schedules these.</p>
+  <div class="week" id="week"></div>
+  <p class="note">Why only 2 long videos and not more Shorts: an 18,000-channel study (AIR, 2026) found gaming channels lean on long videos for subscribers, and the new ad rules count long-video watch hours (see Milestones).</p>
+</div></section>
+
+<!-- ============ CONTENT ============ -->
+<section class="band alt" id="content"><div class="in">
+  <h2>What to post: five shows that repeat every season</h2>
+  <p class="lead">For 16–26 year-old players, mostly in the US. Each one is a series with a number, so people come back for the next episode.</p>
+  <div class="grid" id="shows"></div>
+  <div class="callout">
+    <h3>Ride the season calendar</h3>
+    <p>CODM drops a new season about every 4 weeks (Wednesday, 4 PM Pacific). Season 11 "Winter Wasteland" started Dec 9 with the new <b>LM-S marksman rifle</b> and Fallout skins. Season 1 2027 is expected mid-January with a <b>ranked reset</b>. In the first 72 hours of each season post: "best [new gun] loadout", "first games after the reset", and a Short with the new gun.</p>
+  </div>
+</div></section>
+
+<!-- ============ MILESTONES ============ -->
+<section class="band" id="money"><div class="in">
+  <h2>What each milestone unlocks</h2>
+  <p class="lead">Targets, not promises. The dates assume 2 Shorts a day and 2 long videos a week without gaps.</p>
+  <div class="mile" id="miles"></div>
+  <div class="card no" style="margin-top:18px">
+    <h3>New YouTube rule on 1 February 2027</h3>
+    <p>New channels joining the Partner Program then need <b>1,000 subscribers + 8,000 long-video watch hours in a year</b>, or <b>20 million Shorts views in 90 days</b> (was 4,000 hours / 10 million). Shorts ad money also needs 10M+ Shorts views every 90 days. So for a channel our size, <b>long videos are the path to ads</b>; Shorts are the path to being found. Source: YouTube blog, 10 Aug 2026.</p>
+  </div>
+  <div class="card ok" style="margin-top:12px">
+    <h3>Free CP: the Call of Duty: Mobile Creator Club</h3>
+    <p>The official creator program (callofduty.com/mobile/creatorclub) has Elite, Master and Legendary levels. Perks listed: in-game currency, season sneak peeks, workshops and creator tournaments. No subscriber number is published; they look at how often you post CODM, your growth and how you talk with viewers. You must be 18+ and say on your videos that you are a member. The page suggests applications open around the end of January. Apply once the channel is clearly growing, around 500–1,000 subscribers.</p>
+  </div>
+</div></section>
+
+<!-- ============ SCOREBOARD ============ -->
+<section class="band alt" id="score"><div class="in">
+  <h2>Check four numbers every Sunday</h2>
+  <p class="lead">In YouTube Studio → Analytics. If a number is low, change the thing next to it, nothing else.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Number</th><th>Aim for</th><th>Where</th><th>If it is low</th></tr></thead>
+    <tbody id="kpi"></tbody>
+  </table></div>
+  <p class="note">Aims are common creator rules of thumb, not YouTube figures. After 4 weeks, compare against your own best videos instead.</p>
+</div></section>
+
+<!-- ============ RULES ============ -->
+<section class="band" id="rules"><div class="in">
+  <h2>Do and never do</h2>
+  <div class="grid" id="rulesgrid"></div>
+</div></section>
+
+<!-- ============ TODO ============ -->
+<section class="band alt" id="todo"><div class="in">
+  <h2>This week</h2>
+  <p class="lead">Ticks are saved in this browser.</p>
+  <div class="check" id="check"></div>
+</div></section>
+
+<footer class="band"><div class="in note">Made 15 Dec 2026 from your app's analysis of 4 recordings and public sources: YouTube blog (Partner Program 2027 update, 10 Aug 2026), Tubefilter, callofduty.com (Season 11, Creator Club), AIR and Metricool creator studies. Earnings per view are third-party estimates.</div></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// days left to 31 Mar 2027 (local date)
+const now=new Date(),end=new Date(2027,2,31);
+const left=Math.max(0,Math.ceil((end-new Date(now.getFullYear(),now.getMonth(),now.getDate()))/864e5));
+$('days').textContent=left;
+
+// ---- hero road
+const MS=[{n:'4',t:'Today',d:'15 Dec'},{n:'100',t:'First fans',d:'early Jan'},{n:'500',t:'Fan funding tier',d:'end Feb'},
+  {n:'1K',t:'The goal',d:'31 Mar 2027'},{n:'10K',t:'Creator Club, brand deals',d:'early 2028'},{n:'100K',t:'Silver button',d:'2029+'}];
+const svg=$('road');
+function draw(){
+  const W=svg.clientWidth,H=svg.clientHeight; svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const pad=Math.max(28,W*.06),n=MS.length;
+  const pts=MS.map((m,i)=>[pad+(W-2*pad)*i/(n-1), H-40-(H-110)*Math.pow(i/(n-1),1.35)]);
+  let d=`M${pts[0][0]},${pts[0][1]}`;
+  for(let i=1;i<n;i++){const [x0,y0]=pts[i-1],[x1,y1]=pts[i],mx=(x0+x1)/2;d+=` C${mx},${y0} ${mx},${y1} ${x1},${y1}`;}
+  const small=W<520;
+  let s=`<defs><linearGradient id="rg" x1="0" x2="1"><stop offset="0" stop-color="#1f3a29"/><stop offset="1" stop-color="#39ff78"/></linearGradient></defs>`;
+  s+=`<path d="${d} L${pts[n-1][0]},${H} L${pts[0][0]},${H} Z" fill="#39ff78" opacity=".07"/>`;
+  s+=`<path d="${d}" fill="none" stroke="#0a160f" stroke-width="26" stroke-linecap="round"/>`;
+  s+=`<path d="${d}" fill="none" stroke="url(#rg)" stroke-width="16" stroke-linecap="round"/>`;
+  s+=`<path d="${d}" fill="none" stroke="#07100b" stroke-width="2" stroke-dasharray="10 12"/>`;
+  pts.forEach(([x,y],i)=>{const m=MS[i],goal=i===3,up=i%2===0||small;
+    const ty=up?y-(goal?52:40):y+44, anchor=i===0?'start':i===n-1?'end':'middle';
+    s+=`<circle cx="${x}" cy="${y}" r="${goal?15:10}" fill="${goal?'#39ff78':'#07100b'}" stroke="#39ff78" stroke-width="4"/>`;
+    s+=`<text x="${x}" y="${ty}" text-anchor="${anchor}" font-family="Teko,Impact,sans-serif" font-size="${goal?40:30}" fill="${goal?'#39ff78':'#eef6f0'}">${esc(m.n)}</text>`;
+    if(!small||goal||i===0||i===n-1) s+=`<text x="${x}" y="${ty+18}" text-anchor="${anchor}" font-family="Inter,sans-serif" font-size="13" fill="#9db5a5">${esc(m.d)}</text>`;
+  });
+  svg.innerHTML=s;
+}
+const ro=new ResizeObserver(draw); ro.observe(svg);
+
+// ---- per-hour material (averages of the 4 recordings)
+const PH=[['Kills read on screen',110,'',130],['Deaths',104,'h',130],['Lives with 3+ kills',12,'',130],['Double kills',11,'',130],
+  ['Long shots + one-shot kills',10,'s',130],['Lives with 5+ kills',3,'',130],['Triple kill or more',3,'',130]];
+$('perhour').innerHTML=PH.map(([l,v,c,max])=>`<div class="row"><span>${l}</span><div class="bar"><i class="${c}" style="width:${Math.max(3,v/max*100)}%"></i></div><em>${v}</em></div>`).join('');
+
+// ---- moment types
+const MO=[
+ ['Rampage','5+ kills in one life','Kills between spawn and death, already detected','Short: "7 KILLS WITHOUT DYING" · long: the run in full','have'],
+ ['Multi-kill','Double, triple, fury, mega kill','Medal text on screen','Short opener, slow-mo on the last kill','have'],
+ ['Sniper shot','Long shot, one shot one kill, headshot','Medal text on screen','"Long shots only" Short, sniper series','have'],
+ ['Nade / molotov wipe','2–3 enemies burned or blown up at once','Explosion sound + 2+ kills inside 1.5 s with no gunfire, and the grenade icon in the kill feed','Funniest Shorts: meme sound + freeze frame','new'],
+ ['Took their best','Kingslayer: you killed the enemy MVP','Medal already read, not used yet','Caption: "their best player vs me"','new'],
+ ['Clutch save','Savior, avenger, survivor (low HP)','Medals already read, not used yet','Short with a heartbeat sound and zoom','new'],
+ ['Revenge','Revenge medal: kill the guy who killed you','Medal already read (about 30 an hour!)','Mini-story: death → respawn → revenge, 8 s','new'],
+ ['Knife / backstab','Backstab medal, melee kills','Medal + kill feed knife icon','Funny moment, meme overlay','new'],
+ ['Funny death','Killed 2 s after spawning, killed by your own nade, trade kill','Death time vs spawn, kill feed text','Funny compilation in the long video only (you choose)','new'],
+ ['Match result','Victory / defeat screen, final scoreboard','Screen text','Long-video chapters and the ending','have']];
+$('moments').innerHTML=MO.map(([n,w,how,use,st])=>`<div class="card"><h3>${n}</h3><span class="tag ${st==='new'?'new':''}">${st==='new'?'to build':'works now'}</span>
+  <p><b>${w}</b></p><p class="note" style="margin:6px 0 0">Seen by: ${how}</p><p style="margin-top:6px">→ ${use}</p></div>`).join('');
+
+// ---- roadmap
+const PHS=[
+ ['16–31 Dec','Moment brain v2',['Use all 15 medals: kingslayer, savior, avenger, survivor, revenge, backstab, berserker and the rest get their own moment type and caption.',
+   'Nade / molotov detector: explosion sound + kills in a burst + grenade icon in the kill feed (taught from your own clips).',
+   'Every moment gets a "would you stop scrolling" score: kills per second, medal rarity, how it ends. Walking and deaths score zero.',
+   'Moment reel on the plan page: top 12 moments as 3-second previews, keep or skip, then make.']],
+ ['January','Edits that look made by hand',['Three edit looks you choose per video: Clean (game sound only), Velocity (speed ramps on the beat like big montage channels), Meme (nade wipes, funny deaths).',
+   'Kill-feed zoom: a quick punch-in on the kill text so phones can read it.',
+   'Season pack: new gun name + its picture in titles and thumbnails within a day of a season launch.',
+   'Long videos with chapters: "Rampage of the week", "Best nade", "Ranked game 1"...']],
+ ['February','The app learns what works',['Read each video\'s results from YouTube Analytics (retention, swiped away, subscribers gained). Needs one extra permission when you click Connect.',
+   'Score every Short format and caption; pick the winners more often, retire the losers.',
+   'Weekly report on Home: best Short, worst Short, and what to change.']],
+ ['March →','Scale up',['Second recording a day on weekends feeds a weekly "Top 10 kills" long video.',
+   'Apply to the CODM Creator Club with the stats page from the app.',
+   'Instagram Reels: same Shorts, posted by hand from Pageon Chrome (one button already copies the caption).']]];
+$('phases').innerHTML=PHS.map(([w,t,l])=>`<div class="phase"><div class="when">${w}</div><div><h3>${t}</h3><ul>${l.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></div>`).join('');
+
+// ---- week
+const D=[['Mon',['rec','sh','sh']],['Tue',['rec','sh','sh','lg']],['Wed',['rec','sh','sh']],['Thu',['rec','sh','sh']],['Fri',['rec','sh','sh']],['Sat',['rec','sh','sh','lg']],['Sun',['sh','sh','review']]];
+const L={rec:['c-rec','Record 1 h'],sh:['c-sh','Short'],lg:['c-lg','Long video'],review:['c-rec','Sunday numbers']};
+$('week').innerHTML=D.map(([d,xs])=>`<div class="day"><b>${d}</b>${xs.map(x=>`<span class="chip ${L[x][0]}">${L[x][1]}</span>`).join('')}</div>`).join('');
+
+// ---- shows
+const SH=[['Road to 1K #N','Shorts','Your best moment of the day with the episode number. Already running: keep it daily until 1,000.'],
+ ['Rampage','Shorts','Only 5+ kill lives. "7 kills without dying" in the first second, the best kill last.'],
+ ['Nade cam','Shorts','Grenade and molotov wipes and funny deaths with one meme. Short, 15–25 s, loops.'],
+ ['Best [gun] loadout','Long','Season gun + attachments card + 8 min of gameplay with it. This is what people search for.'],
+ ['Ranked climb','Long','"Road to Legendary ep N": one ranked session cut to the best fights, with the rank on screen.']];
+$('shows').innerHTML=SH.map(([t,k,d])=>`<div class="card"><span class="tag ${k==='Long'?'s':''}">${k}</span><h3>${t}</h3><p>${d}</p></div>`).join('');
+
+// ---- milestones
+const MI=[['100 subs','early January','Custom channel URL is yours already; now pin a channel trailer Short.'],
+ ['500 subs','end of February','Fan-funding tier (memberships, Super Thanks), if you also have 3,000 long-video hours or 3M Shorts views in 90 days.'],
+ ['1,000 subs','31 March 2027','Community posts and polls everywhere. Halfway to ads: keep building the 8,000 watch hours.'],
+ ['10,000 subs','early 2028','Brand deals for gaming gear, CODM Creator Club perks, collab with other CODM creators.'],
+ ['100,000 subs','2029+','Silver Play Button. Full-time creator income if most viewers are in the US.']];
+$('miles').innerHTML=MI.map(([a,b,c])=>`<div><small>${b}</small><b>${a}</b><span>${c}</span></div>`).join('');
+
+// ---- kpis
+const K=[['Viewed vs swiped away (Shorts)','70%+','Shorts → each video → Engagement','The first second: open on a kill, never on walking.'],
+ ['Average % viewed (Shorts)','90%+','Same page','Cut it shorter; save the best kill for the end.'],
+ ['Click-through rate (long)','5%+','Content → Long → Reach','Change the thumbnail: one gun, 2–3 big words, your avatar.'],
+ ['Subscribers per video','up every week','Audience','Ask one question in the pinned comment; reply to every comment.']];
+$('kpi').innerHTML=K.map(r=>`<tr>${r.map((c,i)=>`<td>${i===1?`<b>${esc(c)}</b>`:esc(c)}</td>`).join('')}</tr>`).join('');
+
+// ---- rules
+const RU=[['ok','Post every day','Consistency beats one big video. Schedule two days ahead.'],
+ ['ok','Same look every time','Green + black, your avatar, "Road to 1K #N": people recognise you in the feed.'],
+ ['ok','Reply to every comment','In the first hour after a video goes live. Questions in pinned comments.'],
+ ['no','No sub-for-sub or giveaways','Fake subscribers never watch and pull every next video down.'],
+ ['no','No copyrighted music or other creators\' clips','The app uses its own beats; a claim takes the earnings of that video.'],
+ ['no','No walking, lobby, or killcams in Shorts','Every second without action is where people swipe away.']];
+$('rulesgrid').innerHTML=RU.map(([k,t,d])=>`<div class="card ${k}"><h3>${k==='ok'?'Do: ':'Never: '}${t}</h3><p>${d}</p></div>`).join('');
+
+// ---- checklist
+const T=['Delete the test Short (Road to 1K #8 duplicate) before it goes live','Record 1 hour on 5 days this week','Post 2 Shorts every day',
+ 'Make one long video: "Best LM-S loadout" (Season 11 gun)','Pin a question comment on every new video','Sunday: write down the 4 numbers from the scoreboard',
+ 'Tell Claude to start "Moment brain v2"'];
+let done={}; try{done=JSON.parse(localStorage.getItem('pageon_week')||'{}')}catch(e){}
+$('check').innerHTML=T.map((t,i)=>`<label for="t${i}"><input type="checkbox" id="t${i}" ${done[i]?'checked':''}><span>${esc(t)}</span></label>`).join('');
+$('check').addEventListener('change',e=>{const i=e.target.id.slice(1);done[i]=e.target.checked;try{localStorage.setItem('pageon_week',JSON.stringify(done))}catch(x){}});
+}
+</script>
+</body>
+</html>

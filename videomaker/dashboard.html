@@ -94,6 +94,16 @@ button:disabled{opacity:.4;cursor:not-allowed;transform:none}
 .file b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .understood{display:flex;flex-wrap:wrap;gap:8px}
 .understood .chip{color:var(--text)}
+/* make page switches */
+.ctl{display:grid;gap:14px;margin-top:12px}
+.ctl .line{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center}
+.ctl .line>b{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:11px;overflow:hidden}
+.seg span{padding:8px 15px;cursor:pointer;font-weight:650;border-right:1px solid var(--line2);user-select:none}
+.seg span:last-child{border-right:0}.seg span.on{background:var(--gdim);color:var(--g)}
+.ctl select,.ctl input[type=number]{width:auto;padding:7px 10px}
+.ctl .off{opacity:.45;pointer-events:none}
+@media (max-width:700px){.ctl .line{grid-template-columns:1fr}}
 /* toggles */
 .tog{display:flex;gap:12px;align-items:flex-start;cursor:pointer;padding:12px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--panel2)}
 .tog input{width:auto;margin-top:3px;accent-color:#39ff78;transform:scale(1.25)}
@@ -182,7 +192,7 @@ details.more>summary{cursor:pointer;color:#8aa;font-size:14px}
   ⚠ <b>YouTube sign-in expired</b> (normal about once a week). Uploads wait until you sign in again.
   <button class="go" style="margin-left:10px" onclick="post('/api/youtube/connect',{})">🔗 Reconnect YouTube</button></div>
 <div class="top">
-  <a class="brand" href="#home"><img src="/brand/logo" alt=""><b>PAGEON <span>STUDIO</span></b></a>
+  <a class="brand" href="#home"><img src="/brand/logo" alt=""><b>PAGEON <span>STUDIO</span> <small style="font-size:11px;opacity:.7">2.0</small></b></a>
   <nav class="nav"><a href="#home" data-v="home">Home</a><a href="#library" data-v="library">My videos</a><a href="#memes" data-v="memes">Memes</a>
     <a href="#thumbs" data-v="thumbs">Thumbnails</a><a href="#channel" data-v="channel">Channel</a></nav>
   <span class="spacer"></span>
@@ -210,6 +220,7 @@ details.more>summary{cursor:pointer;color:#8aa;font-size:14px}
       <span class="cta">Make thumbnails →</span></div>
   </div>
   <div id="home-extra" class="stack" style="margin-top:26px"></div>
+  <div id="report" style="margin-top:22px"></div>
   <div class="muted small" style="text-align:center;margin-top:18px"><a href="#recordings">🗂 My recordings (free up space)</a> · <a href="#channel">📊 My channel</a></div>
 </section>
 
@@ -233,7 +244,12 @@ details.more>summary{cursor:pointer;color:#8aa;font-size:14px}
     </div></div>
 
     <div class="panel step"><div class="num">2</div><div style="flex:1">
-      <h3>HOW SHOULD I MAKE IT? <span class="muted small">(optional - already filled in)</span></h3>
+      <h3>WHAT TO MAKE <span class="muted small">(you decide - the app makes exactly this)</span></h3>
+      <div class="ctl" id="ctl"></div>
+    </div></div>
+
+    <div class="panel step"><div class="num">3</div><div style="flex:1">
+      <h3>ANYTHING ELSE? <span class="muted small">(optional - your words also set the switches above)</span></h3>
       <div class="muted small" style="margin:6px 0 10px">Write it like you'd tell an editor. Example: <i>"funny video with memes, 2 shorts, around 10 minutes, I used AK117, more slow motion"</i><br>
         Want it like a video you saw? Paste its YouTube link: <i>"3 shorts like this https://youtube.com/shorts/..."</i> - the app copies its format (only your recording is used).</div>
       <textarea id="brief" placeholder="Describe your video..." oninput="briefChanged()"></textarea>
@@ -442,6 +458,21 @@ async function loadMemes(){
 async function findMemes(){ try{ await api('/api/memes/find',{mood:$('m-mood').value,query:$('m-q').value,per_mood:2}); }catch(e){ return alert(e.message); } loadMemes(); }
 async function delMeme(mood,file){ if(!confirm('Delete this meme?')) return; await api('/api/memes/delete',{mood,file}); loadMemes(); }
 
+/* ---------------- weekly report (Home): what worked on YouTube this week ---------------- */
+let repAt=0;
+async function loadReport(){ if(Date.now()-repAt<300000) return; repAt=Date.now();
+  let R; try{ R=await api('/api/report'); }catch(e){ return; }
+  const sh=R.shorts||[], max=Math.max(1,...sh.map(x=>x.views)), board=R.board||[];
+  $('report').innerHTML=`<div class="panel"><div class="row"><h2>📈 THIS WEEK ON YOUTUBE</h2><span class="spacer"></span>
+    <span class="muted small">${R.checked?'views checked '+fmtT(new Date(R.checked*1000).toISOString()):'first check runs within 10 min'}</span></div>
+    <div class="row" style="gap:30px;margin:10px 0 14px"><div><b style="font-size:30px">${(R.total_views||0).toLocaleString()}</b> views in 7 days</div>
+      <div><b style="font-size:30px">${sh.length}</b> Shorts live</div></div>
+    ${R.tip?`<div class="note ok" style="margin-bottom:12px">💡 ${esc(R.tip)}</div>`:''}
+    <div class="stack" style="gap:6px">${sh.slice(0,8).map(x=>`<div class="row" style="gap:10px;flex-wrap:nowrap"><span style="width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(x.title)}">${esc(x.title.split(' | ')[0])}</span>
+      <div class="bar" style="flex:1"><i style="width:${Math.max(2,x.views/max*100)}%"></i></div><b style="width:60px;text-align:right">${x.views}</b></div>`).join('')||'<span class="muted">No Shorts went live this week yet.</span>'}</div>
+    ${board.length?`<div class="muted small" style="margin-top:12px">Short styles that win on your channel (Shorts older than 2 days): ${board.map(b=>`<b>${esc(b.name)}</b> ~${b.avg_views} views (${b.n})`).join(' · ')}</div>`:
+      '<div class="muted small" style="margin-top:12px">The app now remembers the style of every Short you upload; after a few days it starts making more of the styles that get views.</div>'}</div>`; }
+
 /* ---------------- routing ---------------- */
 function route(){
   const h=location.hash.slice(1)||'home'; const [v,arg]=h.split('/');
@@ -453,18 +484,17 @@ function route(){
     $('make-title').textContent = mode==='link'?'PASTE LIVE LINK':'MAKE VIDEOS';
     $('src-title').textContent = mode==='link'?'YOUR LIVE STREAM LINK':'YOUR RECORDING';
     $('src-file').style.display = mode==='file'?'':'none'; $('src-link').style.display = mode==='link'?'':'none';
-    if(!$('brief').value.trim()) $('brief').value='kill montage, 3 shorts, 8 min video';  // your usual cycle
-    briefChanged(); }
+    renderCtl(); briefChanged(); }
   else if(v==='plan'&&arg){ $('v-plan').classList.add('on'); loadPlan(arg); }
   else if(v==='recordings'){ $('v-recordings').classList.add('on'); loadRecs(); }
   else if(v==='memes'){ $('v-memes').classList.add('on'); loadMemes(); }
-  else { ($('v-'+v)||$('v-home')).classList.add('on'); }
+  else { ($('v-'+v)||$('v-home')).classList.add('on'); if(!$('v-'+v)||v==='home') loadReport(); }
   window.scrollTo(0,0); renderJob(); renderFlow();
 }
 window.addEventListener('hashchange', route);
 
 /* ---------------- make flow ---------------- */
-const QUICK=['😂 funny','🎯 ranked highlights','🔥 montage','🔫 loadout','1 short','2 shorts','3 shorts','8 min','10 min','12 min','no music','no memes','more slow motion','only kills'];
+const QUICK=['no music','no memes','more slow motion','search and destroy','multiplayer'];
 // how each Short / the full video is edited: pick a different mix every upload so it never feels the same
 const STYLE_CHIPS=[['💣 search and destroy','search and destroy'],['short: kills without dying','short kills without dying'],
   ['short: S&D clutch round','short clutch round'],['short: fastest kills','short fastest kills'],['short: triple kills only','short triple kills'],
@@ -472,12 +502,49 @@ const STYLE_CHIPS=[['💣 search and destroy','search and destroy'],['short: kil
   ['short: one clip, no cuts','short one clip no cuts'],['video: match by match','match by match'],['video: round by round','round by round'],
   ['video: kills without dying','video of kills without dying'],['video: top kills countdown','video countdown'],['video: beat montage','video beat montage']];
 $('quick').innerHTML = QUICK.map(q=>`<span class="chip click" onclick="addBrief('${q.replace(/^[^a-z0-9]+ /i,'')}')">${q}</span>`).join('')+
-  `<div class="muted small" style="width:100%;margin-top:6px">Editing style (leave empty = a style you haven't posted lately):</div>`+
-  STYLE_CHIPS.map(([l,w])=>`<span class="chip click" onclick="addBrief('${w}')">${l}</span>`).join('');
+  `<div class="muted small" style="width:100%;margin-top:6px">Full video style (leave empty = a style you haven't posted lately):</div>`+
+  STYLE_CHIPS.filter(([l])=>l.startsWith('video')).map(([l,w])=>`<span class="chip click" onclick="addBrief('${w}')">${l}</span>`).join('');
+/* ---- WHAT TO MAKE: the switches are the truth; your words only change what they actually say ---- */
+const SHORT_KINDS=[['auto','App picks (a style you haven\'t posted lately)'],['streak','Most kills without dying'],['multikill','Triple + double kills only'],
+  ['longshot','Long shots / headshots only'],['fastest','Fastest kills'],['countdown','Top 5 kills countdown'],['moment','One fight, no cuts'],
+  ['nade','Nade / molotov wipes'],['clutch','Clutch moments (saves, their best player)'],['revenge','Revenge tour'],
+  ['montage','Mixed kill montage'],['round','Best S&D round (ACE / clutch)'],['egocheck','Ego check (shows the death!)']];
+const CTL_DEF={genre:'montage',shorts:3,lengths:[30,45,60],styles:[],long:true,minutes:8,no_deaths:true};
+let C=Object.assign({},CTL_DEF,JSON.parse(localStorage.getItem('pageon_ctl')||'{}'));
+function saveCtl(){ localStorage.setItem('pageon_ctl',JSON.stringify(C)); renderCtl(); }
+function seg(vals,cur,fn){ return `<span class="seg">${vals.map(([v,l])=>`<span class="${(Array.isArray(cur)?cur.includes(v):cur===v)?'on':''}" onclick="${fn}(${JSON.stringify(v).replace(/"/g,"'")})">${l}</span>`).join('')}</span>`; }
+function setC(k,v){ C[k]=v; saveCtl(); }
+function togLen(v){ C.lengths=C.lengths.includes(v)?C.lengths.filter(x=>x!==v):[...C.lengths,v].sort((a,b)=>a-b); if(!C.lengths.length) C.lengths=[v]; saveCtl(); }
+function renderCtl(){
+  const n=C.shorts, sty=[...Array(n)].map((_,i)=>`<div class="row" style="gap:8px"><span class="muted small" style="width:58px">Short ${i+1}</span>
+    <select onchange="C.styles[${i}]=this.value;saveCtl()">${SHORT_KINDS.map(([k,l])=>`<option value="${k}" ${(C.styles[i]||'auto')===k?'selected':''}>${l}</option>`).join('')}</select></div>`).join('');
+  $('ctl').innerHTML=`
+  <div class="line"><b>Video type</b><div>${seg([['montage','🔥 Kill montage'],['highlights','🎯 Highlights'],['funny','😂 Funny'],['gunsmith','🔫 Loadout']],C.genre,"setC.bind(null,'genre')")}</div></div>
+  <div class="line"><b>Shorts</b><div>${seg([[0,'None'],[1,'1'],[2,'2'],[3,'3'],[4,'4'],[5,'5']],n,"setC.bind(null,'shorts')")}</div></div>
+  <div class="line ${n?'':'off'}"><b>Short length</b><div>${seg([[30,'30 s'],[45,'45 s'],[60,'60 s']],C.lengths,'togLen')}
+    <div class="muted small" style="margin-top:4px">Pick one or more. Each Short gets the longest length its kills can fill - never padded with walking or deaths (if there isn't enough action, it ends early).</div></div></div>
+  ${n&&C.genre==='montage'?`<div class="line"><b>Each Short's style</b><div class="stack" style="gap:6px">${sty}</div></div>`:''}
+  <div class="line"><b>Full video</b><div class="row">${seg([[true,'✅ Make it'],[false,'❌ No full video']],C.long,"setC.bind(null,'long')")}
+    <span class="${C.long?'':'off'} row" style="gap:6px"><input type="number" min="2" max="30" step="1" value="${C.minutes}" style="width:80px" onchange="C.minutes=Math.max(2,Math.min(30,+this.value||8));saveCtl()"> minutes</span></div></div>
+  <div class="line"><b>My deaths</b><div>${seg([[true,'🚫 Never show them'],[false,'Funny deaths OK']],C.no_deaths,"setC.bind(null,'no_deaths')")}</div></div>
+  <div class="muted small">You'll get: <b>${n?n+' Short'+(n>1?'s':'')+' ('+C.lengths.join(' / ')+' s)':'no Shorts'}</b> + <b>${C.long?'1 full video (~'+C.minutes+' min)':'no full video'}</b></div>`;
+}
+function applyBrief(d){ // only what your words actually said moves a switch
+  const said=d.said||[];
+  if(said.includes('genre')) C.genre=d.genre;
+  if(said.includes('shorts')) C.shorts=d.shorts;
+  if(said.includes('long')){ C.long=d.minutes[1]>0; if(C.long) C.minutes=Math.round((d.minutes[0]+d.minutes[1])/2); }
+  if(said.includes('short_lengths')) C.lengths=d.short_lengths;
+  if(said.includes('short_styles')) C.styles=d.short_styles.slice();
+  if(said.includes('kills_only')) C.no_deaths=true;
+  saveCtl();
+}
 function addBrief(w){ const b=$('brief'); b.value=(b.value.trim()?b.value.trim()+', ':'')+w; briefChanged(); }
 let bt=null;
 function briefChanged(){ clearTimeout(bt); bt=setTimeout(async()=>{ const d=await api('/api/brief',{text:$('brief').value});
-  $('understood').innerHTML=d.understood.map(x=>`<span class="chip on">✓ ${esc(x)}</span>`).join(''); },250); }
+  $('understood').innerHTML=d.understood.map(x=>`<span class="chip on">✓ ${esc(x)}</span>`).join('');
+  if($('brief').value.trim()!==lastBrief){ lastBrief=$('brief').value.trim(); applyBrief(d); } },250); }
+let lastBrief='';
 async function pickFile(){
   const j=await api('/api/pick-file',{}).catch(e=>alert(e.message)); if(!j) return;
   if(j.files.length){ picked=j.files; renderPicked(); } }
@@ -492,7 +559,9 @@ function renderRecent(){
     S.recent_clips.map(c=>`<span class="chip click" onclick="choose('${esc(c.path.replace(/\\/g,'\\\\'))}','${esc(c.name)}',${c.mb})">🎬 ${esc(c.name)} · ${c.mb} MB</span>`).join('')+`</div>`;
 }
 async function analyze(){
-  const body={brief:$('brief').value};
+  const body={brief:$('brief').value, controls:{genre:C.genre,shorts:C.shorts,short_lengths:C.lengths,
+    short_styles:[...Array(C.shorts)].map((_,i)=>C.styles[i]||'auto'),long:C.long,minutes:C.minutes,no_deaths:C.no_deaths}};
+  if(!C.shorts&&!C.long) return alert('Nothing to make: choose some Shorts or the full video.');
   if(mode==='link'){ if(!$('url').value.trim()) return alert('Paste the link of your stream first'); body.url=$('url').value.trim(); }
   else { if(!picked.length) return alert('Choose your gameplay video first'); body.files=picked.map(f=>f.path); }
   try{ await api('/api/analyze', body); refresh(); window.scrollTo(0,document.body.scrollHeight); }catch(e){ alert(e.message); }
@@ -608,6 +677,31 @@ function fxHtml(P){ // editing style: the app recommends what suits THIS recordi
       <input type="checkbox" ${fx[k].on?'checked':''} ${P.rendered?'disabled':''} onchange="setFx('${k}',this.checked)" style="margin-top:4px">
       <span><b>${FX_NAMES[k]}</b>${fx[k].rec?' ⭐':''}<br><span class="muted small">${esc(fx[k].why||'')}</span></span></label>`).join('')}</div></div>`;
 }
+/* ---- Moment reel: the app's top moments by kind; skip any, then re-pick the Shorts ---- */
+const TYPE_ICON={nade:'💥',rampage:'🔥',multikill:'⚡',sniper:'🎯',knife:'🔪',clutch:'🧠',kingslayer:'👑',revenge:'😤',kill:'✔'};
+function reelHtml(P){ const R=P.reel||[]; if(!R.length) return '';
+  const sk=new Set(P.skip||[]), off=R.filter(r=>sk.has(r.key)).length;
+  return `<div style="margin-top:18px"><b>🎞 Moment reel</b> <span class="muted small">the app's best moments, by kind · ▶ to watch · Skip what you don't want in your Shorts</span>
+    <div class="mgrid" style="margin-top:10px">${R.map((r,i)=>`<div class="mtile ${sk.has(r.key)?'':'on'}" id="reel${i}" style="${sk.has(r.key)?'opacity:.45':''}">
+      <img src="/api/moment-frame/${P.run}/r${i}" loading="lazy" onclick="reelPlay(${i})" alt="">
+      <span class="play" onclick="reelPlay(${i})">▶ ${Math.round(r.end-r.start)}s</span>
+      <div class="meta"><b>${TYPE_ICON[r.type]||''} ${esc(r.name)}</b><span class="muted">${r.kills} kill${r.kills>1?'s':''}</span></div>
+      <div class="muted small" style="padding:0 10px 6px">${esc((r.medals||[]).join(' · ')||'no medal')}${r.nade>=0.45?' · explosion heard':''} · ${mmss(r.start)}</div>
+      ${P.rendered?'':`<div style="padding:0 10px 10px"><button class="ghost" style="width:100%" onclick="reelSkip(${i},${!sk.has(r.key)})">${sk.has(r.key)?'↩ Keep':'✕ Skip'}</button></div>`}</div>`).join('')}</div>
+    ${P.rendered||!P.can_repick?'':`<div class="row" style="margin-top:10px"><button class="go" onclick="repick()" ${off?'':'disabled'}>↻ Re-pick Shorts without the ${off||''} skipped moment${off===1?'':'s'}</button><span class="muted small">takes a second · your styles and lengths stay</span></div>`}</div>`; }
+function reelPlay(i){ const r=PLAN.reel[i], t=$('reel'+i); const img=t.querySelector('img'); if(!img) return;
+  const v=document.createElement('video'); v.src=`/api/source?path=${encodeURIComponent(r.src)}#t=${r.start},${r.end}`;
+  v.autoplay=true; v.muted=false; v.playsInline=true; v.controls=true; v.style.cssText='width:100%;aspect-ratio:16/9;background:#000;display:block';
+  v.addEventListener('timeupdate',()=>{ if(v.currentTime>=r.end) v.pause(); }); img.replaceWith(v); }
+async function reelSkip(i,off){ await api('/api/plan/'+PLAN.run,{skip:{[PLAN.reel[i].key]:off}}); loadPlan(PLAN.run); }
+async function repick(){ try{ await api('/api/plan/'+PLAN.run,{repick:true}); loadPlan(PLAN.run); }catch(e){ alert(e.message); } }
+/* ---- Edit look: one click sets the effect switches (each can still be changed below) ---- */
+const LOOK_NAMES=[['auto','✨ App picks','effects that suit this recording'],['clean','🎮 Clean','game sound, real speed'],
+  ['velocity','⏩ Velocity','speed ramps on the beat'],['meme','😂 Meme','memes on funny + rare moments']];
+function lookHtml(P){ if(P.rendered) return '';
+  return `<div style="margin-top:18px"><b>🎨 Edit look</b> <span class="muted small">for all videos in this plan</span>
+    <div class="row" style="margin-top:8px;gap:8px">${LOOK_NAMES.map(([k,n,d])=>`<button class="${(P.look||'auto')===k?'go':'ghost'}" onclick="setLook('${k}')" title="${d}">${n}<br><span class="small" style="font-weight:400">${d}</span></button>`).join('')}</div></div>`; }
+async function setLook(k){ await api('/api/plan/'+PLAN.run,{look:k}); loadPlan(PLAN.run); }
 function introHtml(P){ // the long video's first 10-15 s: what Pageon says about THIS video
   const it=P.intro||{}; if(!it.script || (P.options||{}).long===false) return '';
   return `<div style="margin-top:16px"><b>🎙 Intro (first 10-15 s of the full video)</b>
@@ -620,7 +714,8 @@ async function editCaption(id){ const m=PLAN.shorts.find(x=>x.id===id); const t=
   const b={caption:{}}; b.caption[id]=t; await api('/api/plan/'+PLAN.run,b); m.caption=t; renderPlan(); }
 async function setFx(k,on){ const b={fx:{}}; b.fx[k]=on; await api('/api/plan/'+PLAN.run,b); PLAN.fx[k].on=on; }
 const KIND_NAMES={streak:'most kills, no death',round:'best S&D round',multikill:'triple + double kills',moment:'one moment, full screen',
-  fastest:'fastest kills',longshot:'long shots / headshots',countdown:'top kills countdown',egocheck:'ego check',montage:'kill mix'};
+  fastest:'fastest kills',longshot:'long shots / headshots',countdown:'top kills countdown',egocheck:'ego check',montage:'kill mix',
+  nade:'nade / molotov wipes',clutch:'clutch moments',revenge:'revenge tour'};
 const LONG_NAMES={story:'Match by match',rounds:'Round by round',lives:'Kills-without-dying runs',countdown:'Top kills countdown',montage:'Kill montage'};
 function refHtml(P){ const r=P.reference; if(!r) return '';
   return `<div class="note ok" style="margin-top:14px"><h3>🔗 MADE LIKE THE LINKED VIDEO</h3>
@@ -642,20 +737,22 @@ function renderPlan(){
   const crHtml=`<div class="note ${crCls}"><h3>${cr.status==='ok'?'✅ COPYRIGHT CHECK PASSED':cr.status==='bad'?'⛔ COPYRIGHT PROBLEM':'⚠️ COPYRIGHT CHECK: PLEASE READ'}</h3>
     <ul class="cr" style="margin-top:8px">${cr.items.map(i=>`<li>${icon[i.level]||''} ${esc(i.text)}</li>`).join('')}</ul></div>`;
   // ---- the simple view: what will be made + one button
-  const shortImgs=P.shorts.map((m,i)=>`<div style="text-align:center"><img src="/api/moment-frame/${P.run}/${m.id}" onclick="preview('${m.id}')" style="width:230px;max-width:42vw;border-radius:10px;cursor:pointer;display:block"><div class="muted small" style="margin-top:4px">▶ Short ${i+1} · ${m.length?Math.round(m.length):m.len} s${m.kind?' · '+(KIND_NAMES[m.kind]||''):''}</div>${m.caption?`<div class="small" style="max-width:230px;margin-top:4px">💬 "${esc(m.caption)}" ${P.rendered?'':`<a href="#" onclick="editCaption('${m.id}');return false">change</a>`}</div>`:''}</div>`).join('');
+  const shortImgs=P.shorts.map((m,i)=>`<div style="text-align:center"><img src="/api/moment-frame/${P.run}/${m.id}?v=${m.start}" onclick="preview('${m.id}')" style="width:230px;max-width:42vw;border-radius:10px;cursor:pointer;display:block"><div class="muted small" style="margin-top:4px">▶ Short ${i+1} · ${m.length?Math.round(m.length):m.len} s${m.kind?' · '+(KIND_NAMES[m.kind]||''):''}</div>${m.caption?`<div class="small" style="max-width:230px;margin-top:4px">💬 "${esc(m.caption)}" ${P.rendered?'':`<a href="#" onclick="editCaption('${m.id}');return false">change</a>`}</div>`:''}</div>`).join('');
   let h=(cr.status!=='ok'?crHtml:'')+`<div class="panel"><h2>${P.rendered?'✅ YOUR VIDEOS ARE MADE':'✅ YOUR PLAN IS READY'}</h2>
     <div class="row" style="gap:30px;margin:12px 0 16px;flex-wrap:wrap">
       <div><b style="font-size:30px">${P.shorts.length}</b> Shorts</div>
       ${o.long!==false?`<div><b style="font-size:30px">1</b> full video · about <b>${mmss(est)}</b></div>`:''}
-      <div><b style="font-size:30px">${used.length}</b> best moments</div></div>
+      ${o.long!==false?`<div><b style="font-size:30px">${used.length}</b> best moments</div>`:''}</div>
     <div class="row" style="gap:14px;flex-wrap:wrap">${shortImgs}</div>
+    ${reelHtml(P)}
+    ${lookHtml(P)}
     ${refHtml(P)}
     ${introHtml(P)}
     ${fxHtml(P)}
     <div class="muted" style="margin-top:14px">${P.rendered?'Go to <a href="#library">My videos</a> to upload them.':'Looks good? Press <b>✅ Make my videos</b> at the bottom. Click a picture to watch that moment.'}</div></div>
   <details class="more" ${planOpen?'open':''} ontoggle="planOpen=this.open"><summary>Change the plan (optional) - other moments, the copyright check</summary><div class="stack" style="margin-top:12px">`+(cr.status==='ok'?crHtml:'');
   h+=`<div class="panel"><div class="row"><h2>📱 SHORTS</h2><span class="muted">Vertical 9:16 · hook text on top · click a picture to preview</span></div>
-    <div class="grid2" style="margin-top:14px">${P.shorts.map((m,i)=>`<div class="shortcard"><img src="/api/moment-frame/${P.run}/${m.id}" onclick="preview('${m.id}')">
+    <div class="grid2" style="margin-top:14px">${P.shorts.map((m,i)=>`<div class="shortcard"><img src="/api/moment-frame/${P.run}/${m.id}?v=${m.start}" onclick="preview('${m.id}')">
       <div class="stack" style="gap:8px"><div class="row"><h3>SHORT ${i+1}</h3><span class="lab ${m.label}">${esc(m.name)}</span>${m.kind&&KIND_NAMES[m.kind]?`<span class="chip on">${KIND_NAMES[m.kind]}</span>`:''}${m.streak?`<span class="chip">🔥 ${m.streak}-kill streak</span>`:''}</div>
       <div class="muted small">${esc(m.source)} · ${mmss(m.start)} – ${mmss(m.end)} · ${m.len}s</div>
       <div>Hook: <b>${esc(m.hook||'')}</b></div>
@@ -797,11 +894,11 @@ function copyText(run,file){ const k=run+'/'+file,v=findV(run,file);
     .then(()=>alert('Title + description + tags copied. Upload in YouTube Studio, then click "I uploaded it".')); }
 function copyIG(run,file){ const v=findV(run,file);
   navigator.clipboard.writeText(v.info.instagram||v.info.title||'')
-    .then(()=>{ window.open('https://www.instagram.com/','_blank');
+    .then(()=>{ api('/api/open-pageon',{url:'https://www.instagram.com/'}).catch(()=>window.open('https://www.instagram.com/','_blank'));
       alert('Instagram caption copied. On Instagram: + Create -> Post -> choose this video ('+file+', in the 📂 Folder) -> it becomes a Reel -> paste the caption -> Share.'); }); }
 function copyPin(run,file){ const v=findV(run,file), st=v.status||{};
   const txt=v.info.pin_comment||'Rate this clip 1-10 👇';
-  navigator.clipboard.writeText(txt).then(()=>{ if(st.url) window.open(st.url,'_blank');
+  navigator.clipboard.writeText(txt).then(()=>{ if(st.url) api('/api/open-pageon',{url:st.url}).catch(()=>window.open(st.url,'_blank'));
     alert('Comment copied:\n\n'+txt+'\n\nOn the video: paste it as a comment, then ⋮ (3 dots) on your comment -> Pin.\nQuestions in a pinned comment get people replying, and replies push the video to more people.'); }); }
 const DONE=['scheduled','public','private','manual'];
 function card(run,v){
