@@ -204,6 +204,11 @@ def _do_upload_now(run: str, file: str, meta: dict, mode: str, publish_at: datet
         set_status(run, file, state=state, youtube_id=vid, progress=100, uploaded_at=time.time(), yt="processing",
                    replaces=None, tries=0, quota_wait_until=None,
                    url=f"https://youtu.be/{vid}" if "short" not in file else f"https://youtube.com/shorts/{vid}")
+        try:  # the learning loop: remember what kind of video this was (survives "Finish")
+            from . import analytics
+            analytics.record(d, file, vid, publish_at.isoformat() if publish_at else None, meta.get("title", ""))
+        except Exception as e:
+            print(f"ledger not updated: {e}")
     except Exception as e:
         print(f"upload failed {run}/{file}: {e}")
         extra = {}
@@ -418,6 +423,12 @@ def _watch_processing() -> None:
 
 
 def _watch_once() -> None:
+    try:  # views of your videos for the learning loop + weekly report (itself only every 6 h)
+        if youtube.is_connected():
+            from . import analytics
+            analytics.refresh()
+    except Exception as e:
+        print(f"analytics refresh skipped: {e}")
     if True:
         try:
             if youtube.is_connected():
@@ -584,12 +595,34 @@ def api_brief():
 def api_analyze():
     b = request.get_json(force=True)
     d = brief.parse(b.get("brief", ""))
+    c = b.get("controls") or {}  # the switches on the Make page: they always win over the words
+    if c.get("genre") in ("montage", "funny", "highlights", "gunsmith"):
+        d["genre"] = c["genre"]
+    if c.get("shorts") is not None:
+        d["shorts"] = int(max(0, min(5, int(c["shorts"]))))
+    if c.get("long") is not None:
+        if not c["long"]:
+            d["minutes"] = (0.0, 0.0)
+        else:
+            mins = float(c.get("minutes") or 8)
+            d["minutes"] = (max(1.0, mins - 1), mins + 1)
+    if c.get("short_lengths"):
+        d["short_lengths"] = sorted({int(x) for x in c["short_lengths"] if 8 <= int(x) <= 60})
+    if isinstance(c.get("short_styles"), list):
+        styles = [x if x in brief.SHORT_STYLE_NAMES else "auto" for x in c["short_styles"][:d["shorts"]]]
+        d["short_styles"] = styles if any(x != "auto" for x in styles) else []
+    if c.get("no_deaths") is not None:
+        d["kills_only"] = bool(c["no_deaths"])
+    if d["shorts"] == 0 and not d["minutes"][1]:
+        return jsonify({"error": "Nothing to make: switch on Shorts or the full video."}), 400
     args = ["--only", "analyze", "--genre", d["genre"], "--shorts", str(d["shorts"]),
             "--long-minutes", f"{d['minutes'][0]:g}-{d['minutes'][1]:g}", "--brief", b.get("brief", "")[:500]]
     if d["gun"]:
         args += ["--gun", d["gun"]]
     if d.get("short_styles"):
         args += ["--short-styles", ",".join(d["short_styles"])]
+    if d.get("short_lengths"):
+        args += ["--short-lengths", ",".join(str(x) for x in d["short_lengths"])]
     if d.get("long_style"):
         args += ["--long-style", d["long_style"]]
     if d.get("mode"):
@@ -657,7 +690,9 @@ def api_plan(run):
                     "shorts": [_moment_view(m) for m in plan["shorts"]], "estimated_seconds": round(est),
                     "rendered": plan.get("rendered"), "fx": plan.get("fx") or {},
                     "intro": plan.get("intro") or {}, "voice_ready": _voice_ready(),
-                    "reference": plan.get("reference")})
+                    "reference": plan.get("reference"), "reel": plan.get("reel") or [],
+                    "skip": plan.get("skip") or [], "look": plan.get("look") or "auto",
+                    "can_repick": bool(plan.get("pool"))})
 
 
 def _voice_ready() -> bool:
@@ -699,10 +734,69 @@ def api_plan_update(run):
                 plan["shorts"][slot] = new
             else:
                 plan["shorts"].append(new)
+    if isinstance(b.get("skip"), dict):  # moment reel: Skip / Keep
+        sk = set(plan.get("skip") or [])
+        for k, off in b["skip"].items():
+            (sk.add if off else sk.discard)(str(k))
+        plan["skip"] = sorted(sk)
+    if b.get("repick") and plan.get("pool") and not plan.get("rendered"):  # new Shorts without the skipped moments
+        from . import momentbrain, style as fxstyle
+        new = momentbrain.repick_shorts(plan, cfg, set(plan.get("skip") or []))
+        if not new:
+            return jsonify({"error": "Not enough moments left for these Shorts - keep a few more."}), 400
+        plan["shorts"] = new
+        plan["fx"] = fxstyle.recommend(plan)
+        for f in (WORK / run / "previews").glob("s*.jpg"):  # the Shorts' pictures changed
+            f.unlink(missing_ok=True)
+        if plan.get("look") in LOOKS:
+            _apply_look(plan, plan["look"])
+    if b.get("look") in LOOKS or b.get("look") == "auto":
+        if b["look"] == "auto":
+            from . import style as fxstyle
+            plan["fx"] = fxstyle.recommend(plan)
+            plan["look"] = "auto"
+            o = plan.setdefault("options", {})
+            o.update(plan.pop("options_before_look", {}))  # your own meme settings again
+        else:
+            _apply_look(plan, b["look"])
     if b.get("dismiss"):
         plan["dismissed"] = True
     p.write_text(json.dumps(plan, indent=1), encoding="utf-8")
     return jsonify({"ok": True})
+
+
+# one click edit looks on the plan page (they set the effect switches; you can still change each one)
+LOOKS = {
+    "clean": {"fx": [], "memes": False, "why": "Game sound only, real speed: the play speaks for itself"},
+    "velocity": {"fx": ["ramps", "beat", "impact", "hitstop"], "memes": False,
+                 "why": "Speed ramps on the beat and punchy kill hits, like big montage channels"},
+    "meme": {"fx": ["hitstop", "replay"], "memes": True,
+             "why": "Memes on the funny and rare moments, freeze + replay on the best kill"},
+}
+
+
+def _apply_look(plan: dict, look: str) -> None:
+    from . import style as fxstyle
+    fx = plan.get("fx") or fxstyle.recommend(plan)
+    for k in fxstyle.FX:
+        fx.setdefault(k, {"on": False, "rec": False, "why": ""})
+        fx[k]["on"] = k in LOOKS[look]["fx"]
+    plan["fx"] = fx
+    plan["look"] = look
+    o = plan.setdefault("options", {})
+    plan.setdefault("options_before_look", {"memes": o.get("memes", True), "safe": o.get("safe", True)})
+    o["memes"] = LOOKS[look]["memes"]
+    if LOOKS[look]["memes"]:
+        o["safe"] = False  # meme look = use your meme library for this video
+
+
+@app.get("/api/report")
+def api_report():
+    from . import analytics
+    try:
+        return jsonify(analytics.report())
+    except Exception as e:
+        return jsonify({"error": str(e)[:200]}), 500
 
 
 @app.post("/api/render")
@@ -745,6 +839,9 @@ def api_moment_frame(run, mid):
     if not cache.exists():
         plan = youtube.load_json(d / "plan.json", {})
         m = next((x for x in plan["moments"] + plan.get("spare", []) + plan["shorts"] if x.get("id") == mid), None)
+        if not m and re.fullmatch(r"r\d+", mid) and int(mid[1:]) < len(plan.get("reel") or []):
+            r = plan["reel"][int(mid[1:])]  # a moment-reel tile: the frame of its last kill
+            m = {"key": r["end"] - 1.0 + 0.3, "source": r["src"]}
         if not m:
             return "no such moment", 404
         cache.parent.mkdir(parents=True, exist_ok=True)
@@ -957,8 +1054,13 @@ def api_make():
 
 @app.post("/api/stop")
 def api_stop():
-    if JOB.get("proc"):
-        JOB["proc"].terminate()
+    p = JOB.get("proc")
+    if p:
+        if os.name == "nt":  # the whole job: also its ffmpeg encoders (else they keep running and eat the CPU)
+            subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        else:
+            p.terminate()
     return jsonify({"ok": True})
 
 
@@ -1299,6 +1401,36 @@ def api_quit():
         JOB["proc"].terminate()
     threading.Timer(0.5, lambda: os._exit(0)).start()
     return jsonify({"ok": True})
+
+
+CHROME_EXES = [os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+               os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
+               os.path.expandvars(r"%LocalAppData%\Google\Chrome\Application\chrome.exe")]
+
+
+PAGEON_CHROME = ROOT / "browser-profile"  # the separate Pageon Chrome: logged in to the Pageon Google + Instagram
+
+
+def open_in_pageon_chrome(url: str) -> str:
+    """Open a site (Instagram, your YouTube video...) in the separate Pageon Chrome window (its own
+    profile folder, where Pageon's Instagram + YouTube are logged in) - never your work / personal Chrome."""
+    exe = next((x for x in CHROME_EXES if os.path.exists(x)), None)
+    if exe and PAGEON_CHROME.exists():
+        subprocess.Popen([exe, f"--user-data-dir={PAGEON_CHROME}", "--no-first-run", url],
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return "Pageon Chrome"
+    webbrowser.open(url)
+    return ""
+
+
+@app.post("/api/open-pageon")
+def api_open_pageon():
+    url = (request.get_json(force=True) or {}).get("url", "")
+    if not re.match(r"^https://(www\.)?(instagram\.com|studio\.youtube\.com|youtube\.com)/", url):
+        return jsonify({"error": "Not allowed"}), 400
+    prof = open_in_pageon_chrome(url)
+    return jsonify({"ok": True, "profile": prof,
+                    "note": "" if prof else "Pageon Chrome profile not found - opened in your default browser."})
 
 
 def open_window(url: str) -> None:

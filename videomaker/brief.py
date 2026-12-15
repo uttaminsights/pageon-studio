@@ -77,23 +77,45 @@ def parse(text: str, defaults: dict | None = None) -> dict:
             genre_said = True
             break
 
+    said_set: set[str] = set()  # what the request really said (the Make page switches follow only these)
     m = re.search(r"\b(\d+|one|two|three|four|five|ek|do|teen)\s*(?:x\s*)?shorts?\b", t)
     if m:
         d["shorts"] = int(max(0, min(5, _n(m.group(1)) or 2)))
-    elif re.search(r"\bno shorts?\b|\bwithout shorts?\b", t):
+        said_set.add("shorts")
+    elif re.search(r"\bno shorts?\b|\bwithout shorts?\b|\bonly (?:a |the )?(?:long|full) video\b", t):
         d["shorts"] = 0
+        said_set.add("shorts")
+    # Short lengths: "45 sec or 60 sec", "30 second shorts", "1 min short"
+    lens = sorted({int(round(float(x) * (60 if u.startswith("m") else 1)))
+                   for x, u in re.findall(r"(\d+(?:\.\d+)?)\s*(sec|secs|second|seconds|s|min|mins|minute)\b", t)
+                   if 15 <= float(x) * (60 if u.startswith("m") else 1) <= 60
+                   and (not u.startswith("m") or re.search(r"\bshorts?\b|\breels?\b", t))})
+    if lens and re.search(r"\bshorts?\b|\breels?\b|\bsec|\bsecond", t):
+        d["short_lengths"] = lens
+        said_set.add("short_lengths")
 
+    # full video length: "8-12 min", "10 minutes" (1 min or less is a Short length, not a full video)
     m = re.search(r"(\d+(?:\.\d+)?)\s*(?:-|to|–)\s*(\d+(?:\.\d+)?)\s*(?:min|minute|mins|minutes)\b", t)
-    if m:
+    if m and max(float(m.group(1)), float(m.group(2))) >= 2:
         lo, hi = sorted((float(m.group(1)), float(m.group(2))))
         d["minutes"] = (lo, hi)
+        said_set.add("long")
     else:
-        m = re.search(r"(\d+(?:\.\d+)?)\s*(?:min|minute|mins|minutes)\b", t)
-        if m:
-            x = float(m.group(1))
-            d["minutes"] = (max(1.0, x - 1), x + 1)
-    if re.search(r"\bno (?:long|full) video\b|\bonly shorts?\b", t):
+        for x in re.findall(r"(\d+(?:\.\d+)?)\s*(?:min|minute|mins|minutes)\b", t):
+            if float(x) >= 2:
+                d["minutes"] = (max(1.0, float(x) - 1), float(x) + 1)
+                said_set.add("long")
+                break
+    if re.search(r"\b(?:no|without|bina|dont|don't|do not|skip)\s*(?:any\s*|a\s*|the\s*)?(?:long|full|big)\s*videos?\b"
+                 r"|\bonly shorts?\b|\bjust shorts?\b|\bshorts? only\b", t):
         d["minutes"] = (0.0, 0.0)
+        said_set.add("long")
+    elif re.search(r"\b(?:long|full|youtube|main)\s*(?:video|vid)s?\b|\bmatch by match\b|\bround by round\b", t):
+        said_set.add("long")
+    elif "long" not in said_set and "shorts" in said_set:
+        # you asked for Shorts and said nothing about a long video: then there is no long video
+        d["minutes"] = (0.0, 0.0)
+        said_set.add("long")
 
     d["gun"] = find_gun(raw) or d["gun"]
     if re.search(r"\b(no|without|bina) memes?\b|\bclean\b|\bserious\b", t):
@@ -104,15 +126,20 @@ def parse(text: str, defaults: dict | None = None) -> dict:
         d["captions"] = False
     if re.search(r"slow ?mo|slow motion", t):
         d["slowmo"] = True
-    if re.search(r"only kills?|just kills?|kills only|no deaths?", t):
+    if re.search(r"only kills?|just kills?|kills only|no deaths?|without (?:dying|death|die|dieing|dead)"
+                 r"|(?:dont|don't|do not|never|no|not)\s*(?:\w+\s+){0,5}(?:dead|death|deaths|die|dying|died)", t):
         d["kills_only"] = True
+        said_set.add("kills_only")
 
     # ---- how each Short / the full video is edited, and the game mode
     d["short_styles"], d["long_style"] = parse_styles(raw)
+    if d["short_styles"]:
+        said_set.add("short_styles")
     d["mode"] = ("snd" if re.search(MODE_WORDS["snd"], t) else "mp" if re.search(MODE_WORDS["mp"], t) else "")
     if (d["short_styles"] or d["long_style"] or d["mode"] or d["reference"]) and (
             not genre_said or (d["genre"] == "highlights" and not re.search(r"\branked\b|\bhighlights?\b", t))):
         d["genre"] = "montage"  # these are all kill edits ('clutch' alone doesn't mean ranked highlights)
+        genre_said = True
 
     # ---- a structure, in order: "first 10 second intro, then 2 minutes of kill montage, then 2 min funny"
     d["sections"] = parse_sections(raw)
@@ -128,6 +155,8 @@ def parse(text: str, defaults: dict | None = None) -> dict:
     lo, hi = d["minutes"]
     said.append("Full video: none (only Shorts)" if hi == 0 else f"Full video: {lo:g}-{hi:g} minutes")
     said.append(f"Shorts: {d['shorts']}")
+    if d.get("short_lengths"):
+        said.append("Short length: " + " or ".join(f"{x} s" for x in d["short_lengths"]))
     if d["gun"]:
         said.append(f"Gun: {d['gun']}")
     if not d["memes"]:
@@ -139,7 +168,7 @@ def parse(text: str, defaults: dict | None = None) -> dict:
     if d["slowmo"]:
         said.append("Extra slow motion on kills")
     if d["kills_only"]:
-        said.append("Only kills (no deaths)")
+        said.append("Never show my deaths")
     if d["reference"]:
         said.append("Copy the format of the linked video (read when you press Find)")
     if d["mode"]:
@@ -160,6 +189,9 @@ def parse(text: str, defaults: dict | None = None) -> dict:
                 "story": "Match by match", "outro": "Outro"}
         said.append("Structure: " + " -> ".join(f"{nice[x['type']]} {_fmt(x['seconds'])}" for x in d["sections"]))
     d["understood"] = said
+    if genre_said:
+        said_set.add("genre")
+    d["said"] = sorted(said_set)
     return d
 
 
@@ -204,11 +236,16 @@ SHORT_STYLE_NAMES = {
     "multikill": "Triple + double kills only", "moment": "One moment, no cuts", "fastest": "Fastest kills",
     "longshot": "Long shots / headshots only", "countdown": "Top 5 kills countdown",
     "egocheck": "Ego check (streak, then died)", "montage": "Mixed kill montage",
+    "nade": "Nade / molotov wipes", "clutch": "Clutch moments", "revenge": "Revenge tour",
 }
 SHORT_STYLE_WORDS = [  # checked in this order inside each part of the request
     ("egocheck", r"ego ?check|then (?:i )?died|karma"),
+    ("nade", r"\bnades?\b|grenades?|molotovs?|explosi|frag"),
+    ("revenge", r"revenge|payback"),
+    ("clutch", r"\bsav(?:e|ed|ior)\b|kingslayer|clutches|low hp|survivor"),
     ("round", r"best round|clutch|\bace\b|one round|\b1 ?v(?:s)? ?[2-5]\b"),
-    ("streak", r"without (?:dying|death|dieing)|one life|\bnuke\b|kill ?streak|\bstreak"),
+    ("streak", r"without (?:dying|death|dieing|die|dead|getting killed)|(?:dont|don't|do not|never) die|no death"
+               r"|one life|\bnuke\b|kill ?streak|\bstreak|(?:max|most|maximum|highest) kills?"),
     ("multikill", r"triple kills?|double kills?|multi ?kills?|fury kills?"),
     ("fastest", r"fastest|quick(?:est)? kills|fast kills|speed kills"),
     ("longshot", r"long ?shots?|head ?shots?|sniper|quick ?scope"),
@@ -224,7 +261,7 @@ LONG_STYLE_WORDS = [
     ("rounds", r"round by round|every round|each round"),
     ("story", r"match by match|full match|every match|each match"),
     ("countdown", r"\btop ?\d+|countdown"),
-    ("lives", r"without (?:dying|death|dieing)|streaks?|one life|lives"),
+    ("lives", r"without (?:dying|death|dieing|die)|streaks?|one life|lives"),
     ("montage", r"beat montage|fast montage|montage"),
 ]
 

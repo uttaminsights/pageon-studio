@@ -53,6 +53,18 @@ LINES = {
         ("Long shots only", "all_longshot"), ("Headshots only", "all_headshot"),
         ("{n} long-range kills", "all_longshot"), ("Rate these shots 1-10", ""),
     ],
+    "nade": [
+        ("One nade, {k} kills", "k>=2"), ("They grouped up. Bad idea.", ""), ("Nade diff", ""),
+        ("Rate this throw 1-10", ""),
+    ],
+    "clutch": [
+        ("Clutch or kick?", ""), ("Saved my team {n} times", "n>=2"), ("Took out their best player", ""),
+        ("Rate these clutches 1-10", ""),
+    ],
+    "revenge": [
+        ("You kill me, I come back for you", ""), ("Revenge tour: {n} paybacks", "n>=2"),
+        ("Never let them walk away", ""),
+    ],
     "montage": [
         ("Rate these {k} kills 1-10", ""), ("{k} kills from one session", ""), ("Which kill was the best?", ""),
     ],
@@ -66,7 +78,7 @@ def facts(m: dict) -> dict:
     evs = [e for c in clips for e in c.get("events", [])] or m.get("events", [])
     meds = [set(c.get("medals") or []) for c in clips]
     multi = max((multi_level(c) for c in clips), default=1)
-    k = m.get("kills") or sum(1 for e in evs if e["kind"] == "kill") or m.get("signals", {}).get("kill", 0)
+    k = m.get("streak_best") or m.get("kills") or sum(1 for e in evs if e["kind"] == "kill") or m.get("signals", {}).get("kill", 0)
     return {"k": k, "n": len(clips), "s": m.get("kill_span") or m.get("length") or 0, "multi": multi,
             "multi_word": MULTI_WORD.get(min(multi, 5), "multi-kill").title(),
             "died": any(e["kind"] == "death" for e in evs),

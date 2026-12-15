@@ -186,6 +186,24 @@ def instagram_caption(cfg: dict, title: str, m: dict) -> str:
             + " ".join(IG_TAGS + extra))
 
 
+TITLE_EMOJI = {"streak": "🔥", "nade": "💥", "longshot": "🎯", "multikill": "⚡", "clutch": "🧠", "revenge": "😤",
+               "fastest": "⚡", "countdown": "🏆", "moment": "🔥", "montage": "🔥", "round": "💀", "egocheck": "💀"}
+
+
+def content_title(m: dict) -> str:
+    """A title from what the app found in THIS Short: the hook in Title Case + one emoji."""
+    from .moments import short_hook
+    try:
+        h = (m.get("hook") or short_hook(m) or "").strip()
+    except Exception:
+        h = (m.get("hook") or "").strip()
+    if not h or h.endswith("...") or len(h) > 60:
+        return ""
+    words = " ".join(w if any(ch.isdigit() for ch in w) or w in ("&", "1-10") else w.capitalize()
+                     for w in h.lower().split())
+    return f"{words} {TITLE_EMOJI.get(m.get('short_kind'), '🔥')}"
+
+
 def write_short(path, cfg, m, plan: dict | None = None) -> dict:
     info = short(cfg, m, plan)
     options = list(dict.fromkeys([info["title"]] + info["alt_titles"]))
@@ -199,6 +217,17 @@ def write_short(path, cfg, m, plan: dict | None = None) -> dict:
                 used.add(base(json.loads(other.read_text(encoding="utf-8"))["title"]))
             except Exception:
                 pass
+    # ...and never a title the channel already used (the same "Bro Is Him" 4 times looks like a bot):
+    # the first choice is a title made from what is IN this Short ("7 Kills Without Dying")
+    try:
+        from . import analytics
+        used |= {base(v.get("title", "")) for v in analytics.load()["videos"].values() if v.get("title")}
+    except Exception:
+        pass
+    own = content_title(m)
+    if own:
+        part = info["title"][len(base(info["title"])):]  # " | Road To 1K #9 #codm #shorts"
+        options = [own + part] + options
     title = next((t for t in options if base(t) not in used), options[0])
     data = {"kind": "short", "genre": (plan or {}).get("genre", "funny"), "title": title,
             "title_options": [title] + [t for t in options if t != title], "description": info["description"],

@@ -161,6 +161,7 @@ def _main(argv=None) -> int:
     ap.add_argument("--only", choices=["shorts", "long", "analyze"], help="make only this")
     ap.add_argument("--long-minutes", help="target length, e.g. 8-12  (0 = no long video)")
     ap.add_argument("--shorts", type=int, help="how many Shorts to make")
+    ap.add_argument("--short-lengths", default="", help="allowed Short lengths in seconds, e.g. 45,60")
     ap.add_argument("--no-speech", action="store_true", help="skip speech detection (faster)")
     ap.add_argument("--config", help="path to config.yaml")
     ap.add_argument("--file", action="append", default=[], help="a gameplay video file (repeat for more)")
@@ -201,6 +202,9 @@ def _main(argv=None) -> int:
         cfg["long_video"]["min_minutes"], cfg["long_video"]["max_minutes"] = GENRE_MINUTES[genre]
     if a.shorts is not None:
         cfg["shorts"]["count"] = a.shorts
+    lens = sorted({int(x) for x in re.findall(r"\d+", a.short_lengths or "") if 8 <= int(x) <= 60})
+    if lens:  # you picked the lengths yourself: aim for the longest one the action fills
+        cfg["shorts"]["lengths"], cfg["shorts"]["prefer_long"] = lens, True
     if genre == "gunsmith" and not a.gun:
         print("Gunsmith videos need a gun name (--gun AK117) and attachments.")
         return 2
@@ -270,6 +274,14 @@ def _main(argv=None) -> int:
     if genre in ("montage", "gunsmith", "highlights"):  # only kills the game showed on screen
         kills = [m for an in analyses for m in kill_moments(an, cfg)]
         pool = kills if len(kills) >= 3 else moments
+        if pool is kills:  # Moment brain: what KIND of moment each fight is + "would you stop scrolling" score
+            from . import momentbrain
+            momentbrain.annotate(pool, work)
+            kinds: dict[str, int] = {}
+            for m in pool:
+                kinds[m["type"]] = kinds.get(m["type"], 0) + 1
+            print("   moments: " + ", ".join(f"{n} {momentbrain.TYPE_NAMES[k].lower()}" for k, n in
+                                          sorted(kinds.items(), key=lambda x: momentbrain.PRIORITY.index(x[0]))))
     if genre == "ranking":
         long_moments, est, plan["guns"] = pick_ranking(moments, cfg, clips)
     else:
@@ -371,7 +383,7 @@ def _main(argv=None) -> int:
             m["meme"] = lib.pick("fail")  # funny section: a real meme on every death
     montage_shorts = genre == "montage" and pool is not moments
     # montage Shorts: each has its own rule (1 = most kills without dying, 2 = triple / double kills)
-    wanted = [x.strip() for x in a.short_styles.split(",") if x.strip()]
+    wanted = [x.strip() for x in a.short_styles.split(",") if x.strip() and x.strip() != "auto"]
     if copy["short_style"]:  # Shorts like the linked Short (the ones you named yourself come first)
         wanted += [copy["short_style"]] * max(0, cfg["shorts"]["count"] - len(wanted))
     shorts = (pick_kill_shorts(pool, cfg, durations, wanted, mode, var, {"analyses": analyses}) if montage_shorts
@@ -393,6 +405,10 @@ def _main(argv=None) -> int:
         treat(m, False)
         m["id"], m["use"] = f"x{i}", False
     plan["moments"], plan["shorts"], plan["spare"] = long_moments, shorts, spare
+    if montage_shorts:  # the moment reel on the plan page + what "Re-pick Shorts" chooses from
+        from . import momentbrain
+        plan["reel"] = momentbrain.reel(pool)
+        plan["pool"] = [{k: m[k] for k in m if k not in ("captions", "quote")} for m in pool]
     from . import memebrain  # kills / deaths / lives of each recording: the meme editor finds its moments here
     plan["timeline"] = {an["source"]: memebrain.timeline(an) for an in analyses}
     from . import style as fxstyle  # which editing effects suit THIS recording (you can change them on the plan page)
@@ -413,6 +429,8 @@ def _main(argv=None) -> int:
                        "captions": not a.no_captions and cfg["speech"].get("captions", True),
                        "memes": not a.no_memes, "music": not a.no_music, "safe": not a.unsafe,
                        "slowmo": a.slowmo, "kills_only": a.kills_only, "mode": mode, "mode_why": mode_why,
+                       "short_lengths": sorted(cfg["shorts"].get("lengths", [30, 45, 60])),
+                       "short_styles": wanted,
                        "long_style": long_style}
     plan["copyright"] = copyright.audit(plan, cfg)
     (run_dir / "plan.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
