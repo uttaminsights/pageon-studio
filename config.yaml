@@ -22,6 +22,8 @@ long_video:           # one long video every 3-4 days (Shorts are the main focus
   outro: true
 
 shorts:
+  round_style: clean  # clean = like Sisco / Ganyth: one unbroken round / life, ends on VICTORY / DEFEAT, no
+                      #         slow-mo, replay, memes or voice.  fx = memes + kill flash + replay + counter
   count: 3            # how many Shorts per run
   voice: true         # Pageon says the caption + one reaction (natural offline voice, see long_video.voice)
   min_seconds: 15
@@ -68,10 +70,13 @@ seo:
   extra_tags: ["pageon", "pageon legacy"]
 
 schedule:             # when videos go live (times are YOUR local time, India)
-  shorts_per_day: 2    # Shorts are spread evenly: at most this many in any 24 h, ~9 h apart (never 3 one day, 0 the next)
-  window_hours: 8      # a new video goes live within 8 h of the first free moment (made in the morning = live today)
-  # hour_score: [24 numbers 0-1, one per hour from 00:00]  # optional: your own best hours from YouTube Studio
-  # (default: US evening 04:30-08:30 + India prime time 19-23 h are best)
+  # the SAME day the video was made, at prime time. A day is full when all its slots are used
+  # (= 3 Shorts + 1 long a day); then the next day. Any two videos stay at least 1 h apart.
+  short_slots: ["18:30", "20:30", "22:30", "21:30", "23:30"]  # last two = backups when a day is busy
+  long_slots: ["19:30"]
+  # rule (2026-12-17): a day's videos all go out before the next morning's new ones - the evening slots
+  # above first, then these early slots the NEXT morning (India time; = US evening)
+  morning_slots: ["05:30", "07:30"]
 
 analysis:
   loud_spike_db: 9.0              # lower = finds more moments (but more boring ones)
