@@ -140,7 +140,10 @@ def _remember(looks: list[dict]) -> None:
         pass
 
 
-def _pick_looks(n: int, medals: list[str], seed: str) -> list[dict]:
+BIG_CLAIMS = {"LOBBY WIPED", "1 VS 5", "THEY HAD NO CHANCE", "UNSTOPPABLE"}  # only true with 5+ kills
+
+
+def _pick_looks(n: int, medals: list[str], seed: str, kills: int = 0) -> list[dict]:
     """n looks, all different from each other and from the most recent ones."""
     rnd = random.Random(seed + str(time.time()))
     hist = _history()
@@ -154,7 +157,8 @@ def _pick_looks(n: int, medals: list[str], seed: str) -> list[dict]:
         designs = [d for d in designs if d != "medal"] + ["medal"]
     accs = [a for a in ACCENTS if a not in recent_acc] or list(ACCENTS)
     rnd.shuffle(accs)
-    words = [w for w in WORDS if w not in recent_words] or list(WORDS)
+    ok = [w for w in WORDS if kills >= 5 or w not in BIG_CLAIMS]
+    words = [w for w in ok if w not in recent_words] or ok
     rnd.shuffle(words)
     moods = MOODS[:]
     rnd.shuffle(moods)
@@ -305,7 +309,7 @@ def make_short_thumbnails(src: str, key: float, out_dir: Path, stem: str, work: 
     A design that fails is skipped (never loses the Short); if all fail, the classic one is made."""
     medals = [m.upper() for m in (medals or [])]
     frame = frame_override if frame_override is not None else _best_frame(src, key, work)
-    looks = _pick_looks(n + 2, medals, f"{src}{key}")
+    looks = _pick_looks(n + 2, medals, f"{src}{key}", kills)
     made, used = [], []
     for look in looks:
         if len(made) >= n:
