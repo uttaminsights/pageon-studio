@@ -33,7 +33,7 @@ from .memes import music_tracks
 from .variety import Variety
 
 VIDEO_EXT = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".flv", ".ts", ".m4v"}
-ANALYSIS_VERSION = 5  # 5: one-pass OCR kill reader + pre-match warm-up removed
+ANALYSIS_VERSION = 6  # 6: + S&D HUD reading (alive ticks, round banners, weapon in hand)
 
 
 def natural_key(p: Path):
@@ -59,7 +59,9 @@ def cached_analysis(clip: Path, cfg: dict, work: Path) -> dict:
     cache = work / "analysis" / (re.sub(r"[^\w.-]", "_", key) + ".json")
     if cache.exists():
         print(f" - {clip.name}: using saved analysis")
-        return json.loads(cache.read_text(encoding="utf-8"))
+        data = json.loads(cache.read_text(encoding="utf-8"))
+        data["source"] = str(clip)  # always this run's full path (renders run from another folder)
+        return data
     data = analyze_clip(clip, cfg)
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(data, indent=1), encoding="utf-8")
@@ -232,6 +234,17 @@ def _main(argv=None) -> int:
     total_raw = sum(ff.probe(c).duration for c in clips)
     print(f"\n[1/3] Analysing {len(clips)} video(s), {total_raw / 60:.1f} min of gameplay")
     analyses = [cached_analysis(c, cfg, work) for c in clips]
+    # Search & Destroy recordings: real rounds and lives from the HUD (alive ticks + round banners)
+    from . import snd as snd_mod
+    snd_rounds, practice, kill_rounds = {}, {}, {}
+    for an in analyses:
+        if snd_mod.apply(an):
+            snd_rounds[an["source"]] = an["snd_rounds"]
+            kill_rounds[an["source"]] = snd_mod.kill_rounds(an)
+            practice[an["source"]] = snd_mod.practice(an)
+            print(f"   {Path(an['source']).name}: Search & Destroy - {snd_mod.practice_line(practice[an['source']])}")
+    hud = [an.pop("hud", None) for an in analyses]  # big and not needed past this point
+    del hud
 
     moments = [m for an in analyses for m in find_moments(an, cfg)]
     print(f"\n[2/3] Found {len(moments)} moments  (making a {genre.upper()} video)")
@@ -386,7 +399,9 @@ def _main(argv=None) -> int:
     wanted = [x.strip() for x in a.short_styles.split(",") if x.strip() and x.strip() != "auto"]
     if copy["short_style"]:  # Shorts like the linked Short (the ones you named yourself come first)
         wanted += [copy["short_style"]] * max(0, cfg["shorts"]["count"] - len(wanted))
-    shorts = (pick_kill_shorts(pool, cfg, durations, wanted, mode, var, {"analyses": analyses}) if montage_shorts
+    shorts = (pick_kill_shorts(pool, cfg, durations, wanted, mode, var, {"analyses": analyses, "snd": snd_rounds,
+                                                                           "kill_rounds": kill_rounds})
+              if montage_shorts
               else pick_shorts(pool, cfg, durations))
     for m in shorts:
         treat(m, True)
@@ -411,6 +426,8 @@ def _main(argv=None) -> int:
         plan["pool"] = [{k: m[k] for k in m if k not in ("captions", "quote")} for m in pool]
     from . import memebrain  # kills / deaths / lives of each recording: the meme editor finds its moments here
     plan["timeline"] = {an["source"]: memebrain.timeline(an) for an in analyses}
+    plan["snd"] = snd_rounds  # S&D rounds (for re-picking Shorts on the plan page)
+    plan["practice"] = [{"source": Path(src).name, **p, "line": snd_mod.practice_line(p)} for src, p in practice.items()]
     from . import style as fxstyle  # which editing effects suit THIS recording (you can change them on the plan page)
     plan["fx"] = fxstyle.recommend(plan)
     for k in copy["fx"]:  # effects the linked video uses

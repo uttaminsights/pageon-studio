@@ -293,7 +293,8 @@ def scan_fast(path: Path, workers: int = 3) -> dict:
     proc = ff.pipe(["-skip_frame", "nokey", "-i", path, "-an", "-vf", f"fps={fps},scale={FW}:{FH}",
                     "-pix_fmt", "bgr24", "-f", "rawvideo", "-"])
     size = FW * FH * 3
-    edges, banner = [], []
+    edges, banner, hud = [], [], []
+    from .snd import read_hud
     kill_reads: list[tuple[int, object]] = []
     banner_reads: list[tuple[int, object]] = []
     last_sig, last_banner_read = None, -99
@@ -306,6 +307,7 @@ def scan_fast(path: Path, workers: int = 3) -> dict:
         f = np.frombuffer(buf, dtype=np.uint8).reshape(FH, FW, 3)
         g = cv2.cvtColor(cv2.resize(f, (240, 135), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
         edges.append(np.packbits(cv2.Canny(g, 80, 160) > 0))
+        hud.append(read_hud(f))  # S&D: alive ticks, round banner, weapon in hand (see snd.py)
         y0, y1, x0, x1 = BANNER
         bh = cv2.cvtColor(f[int(y0 * FH):int(y1 * FH), int(x0 * FW):int(x1 * FW)], cv2.COLOR_BGR2HSV)
         y0, y1, x0, x1 = BANNER_BELOW
@@ -336,7 +338,7 @@ def scan_fast(path: Path, workers: int = 3) -> dict:
         pool.shutdown()
     kills = [(max(0.0, t - 0.5), n) for t, n in _kills_from_reads(reads, fps)]
     return {"n": i, "fps": fps, "edges": edges, "kills": kills, "prematch": _prematch(banner, bconf, fps),
-            "reads": [(k, t) for k, t in reads]}
+            "hud": hud, "reads": [(k, t) for k, t in reads]}
 
 
 def read_result(path: Path, t0: float, span: float = 30.0) -> tuple[float, str] | None:
