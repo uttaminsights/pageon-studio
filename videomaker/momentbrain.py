@@ -253,7 +253,7 @@ def repick_shorts(plan: dict, cfg: dict, skip: set[str]) -> list[dict]:
         except Exception:
             pass
     ctx = {"analyses": [{"source": src, "events": [{"t": t, "kind": "death"} for t in tl.get("deaths", [])]}
-                        for src, tl in (plan.get("timeline") or {}).items()]}
+                        for src, tl in (plan.get("timeline") or {}).items()], "snd": plan.get("snd") or {}}
     shorts = pick_kill_shorts(pool, c, durations, list(o.get("short_styles") or []), o.get("mode", "mp"), None, ctx)
     for i, m in enumerate(shorts):
         m["hook"] = short_hook(m)

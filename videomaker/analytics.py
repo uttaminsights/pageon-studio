@@ -179,7 +179,7 @@ def boost(formats: list[str]) -> list[str]:
 FORMAT_NAMES = {"streak": "Most kills without dying", "multikill": "Triple + double kills", "moment": "One fight, no cuts",
                 "fastest": "Fastest kills", "longshot": "Long shots", "countdown": "Top 5 countdown",
                 "egocheck": "Ego check", "montage": "Mixed montage", "round": "S&D round", "nade": "Nade wipes",
-                "clutch": "Clutch moments", "revenge": "Revenge tour"}
+                "clutch": "Clutch moments", "revenge": "Revenge tour", "clutch1v": "1vX clutch"}
 
 
 def report() -> dict:

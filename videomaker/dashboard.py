@@ -242,7 +242,7 @@ def auto_upload_run(run: str):
         for v in r["videos"]:
             if v["status"].get("state"):
                 continue
-            when = youtube.suggest_time(v["kind"], taken, cfg)
+            when = youtube.suggest_time(v["kind"], taken, cfg, youtube.run_day(run))
             taken.append((when, v["kind"]))
             _do_upload(run, v["file"], v["info"], "schedule", when)  # one at a time: kinder to quota
 
@@ -469,7 +469,8 @@ def _watch_once() -> None:
                                     "description": info.get("description", ""), "tags": info.get("tags", [])}
                             when = datetime.fromisoformat(st["publish_at"]).astimezone() if st.get("publish_at") else None
                             if not when or when <= datetime.now().astimezone() + timedelta(minutes=30):
-                                when = youtube.suggest_time("short" if "short" in v["file"] else "long", taken_slots(), cfg)
+                                when = youtube.suggest_time("short" if "short" in v["file"] else "long", taken_slots(), cfg,
+                                                            youtube.run_day(r["name"]))
                             set_status(r["name"], v["file"], reuploads=int(st.get("reuploads", 0)) + 1,
                                        last_reupload=time.time())
                             start_upload(r["name"], v["file"], meta, "schedule", when)
@@ -504,7 +505,8 @@ def reupload(run: str, file: str) -> str | None:
     set_status(d.name, b["file"], replaces=vid, youtube_id=None, url=None, yt=None, state=None,
                reuploads=int(st.get("reuploads", 0)) + 1, last_reupload=time.time())
     if not when:
-        when = youtube.suggest_time("short" if "short" in b["file"] else "long", taken_slots(), cfg)
+        when = youtube.suggest_time("short" if "short" in b["file"] else "long", taken_slots(), cfg,
+                                    youtube.run_day(d.name))
     start_upload(d.name, b["file"], meta, "schedule", when)
     return None
 
@@ -537,7 +539,7 @@ def api_state():
     for r in runs:  # give every not-yet-uploaded video its own suggested slot
         for v in r["videos"]:
             if not v["status"].get("state"):
-                when = youtube.suggest_time(v["kind"], taken, cfg)
+                when = youtube.suggest_time(v["kind"], taken, cfg, youtube.run_day(r["name"]))
                 taken.append((when, v["kind"]))
                 v["suggested"] = when.strftime("%Y-%m-%dT%H:%M")
     clips = sorted((p for p in Path(cfg["input_folder"]).rglob("*") if p.suffix.lower() in VIDEO_EXT
@@ -599,7 +601,7 @@ def api_analyze():
     if c.get("genre") in ("montage", "funny", "highlights", "gunsmith"):
         d["genre"] = c["genre"]
     if c.get("shorts") is not None:
-        d["shorts"] = int(max(0, min(5, int(c["shorts"]))))
+        d["shorts"] = int(max(0, min(6, int(c["shorts"]))))
     if c.get("long") is not None:
         if not c["long"]:
             d["minutes"] = (0.0, 0.0)
@@ -692,7 +694,7 @@ def api_plan(run):
                     "intro": plan.get("intro") or {}, "voice_ready": _voice_ready(),
                     "reference": plan.get("reference"), "reel": plan.get("reel") or [],
                     "skip": plan.get("skip") or [], "look": plan.get("look") or "auto",
-                    "can_repick": bool(plan.get("pool"))})
+                    "can_repick": bool(plan.get("pool")), "practice": plan.get("practice") or []})
 
 
 def _voice_ready() -> bool:
@@ -1083,7 +1085,7 @@ def api_upload():
             when = None  # clashes with another video: pick a fresh time
     if mode == "schedule" and (not when or when <= datetime.now().astimezone()):
         kind = "short" if "short" in b["file"] else "long"  # no time given: the next best free slot
-        when = youtube.suggest_time(kind, taken_slots(), cfg)
+        when = youtube.suggest_time(kind, taken_slots(), cfg, youtube.run_day(b["run"]))
     _safe_run(b["run"])
     start_upload(b["run"], b["file"], meta, mode, when)
     return jsonify({"ok": True})
