@@ -284,6 +284,8 @@ def kill_rounds(an: dict) -> list[dict]:
     look = int(30 * fps)
     resets = [0.0] + [i / fps for i in range(1, len(hud)) if hud[i][1] + hud[i][2] >= 8
                       and max(hud[j][1] + hud[j][2] for j in range(max(0, i - look), i)) <= 6]
+    # every VICTORY / DEFEAT banner also ends a round (the alive bar can come back without a full reset)
+    resets = sorted(set(round(t, 1) for t in resets + [t + 3.0 for t, _ in _banners(hud, fps)]))
     resets.append(len(hud) / fps)
     # your kill pop-ups (not spectating, alive bar on screen), grouped in bursts: one kill's medal lines
     # (Revenge -> Headshot -> Normal Kill) come up a second apart and read as separate pop-ups, so a
