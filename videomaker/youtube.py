@@ -340,41 +340,47 @@ HOUR_SCORE = [0.75, 0.65, 0.6, 0.7, 0.95, 1.0, 1.0, 0.95, 0.7, 0.4, 0.35, 0.4,
               0.55, 0.6, 0.5, 0.5, 0.55, 0.65, 0.8, 0.9, 0.95, 0.9, 0.85, 0.8]
 
 
-def suggest_time(kind: str, taken: list[tuple[datetime, str]], cfg: dict) -> datetime:
-    """When to post, looking at EVERY video already scheduled or posted on YouTube (taken):
+DAY_SLOTS = {"short": ["18:30", "20:30", "22:30"], "long": ["19:30"]}  # India prime time (your local time)
+MORNING_SLOTS = ["05:30", "07:30"]  # the next morning, before your new videos (also US evening)
 
-    1. Steady, every day: Shorts are spread evenly (schedule.shorts_per_day, default 2 -> one every ~9 h at
-       least, never 3-4 on one day and none the next). Long videos >= 20 h apart. Any two videos >= 1 h apart.
-    2. No wasted day: the video goes live within `window_hours` (default 8) of the first moment it is
-       allowed to - made in the morning = live the same day, not tomorrow morning.
-    3. Inside that window, the hour when the most viewers are on (HOUR_SCORE), a little sooner preferred."""
+
+def run_day(run_name: str | None):
+    """The day a video was made, from its folder name (2026-12-16_1300_Montage -> 16 Dec)."""
+    import re
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", run_name or "")
+    if not m:
+        return None
+    from datetime import date
+    return date(int(m[1]), int(m[2]), int(m[3]))
+
+
+def suggest_time(kind: str, taken: list[tuple[datetime, str]], cfg: dict, made=None) -> datetime:
+    """When to post (the user's rule, 2026-12-17): a day's videos all go out BEFORE the next morning's
+    new videos - that evening's prime-time slots first (schedule.short_slots / long_slots), then the
+    next morning's early slots (schedule.morning_slots, 05:30 / 07:30 India = US evening). A slot is
+    free if no other video (on this PC or already on YouTube = taken) is within 1 h of it. When that
+    window is full - or has passed - the next evening + morning, and so on.
+
+    made: the date the video was made (its folder name); today if missing or already past."""
     sc = cfg.get("schedule", {})
-    per_day = max(1, int(sc.get("shorts_per_day", 2)))
-    window = float(sc.get("window_hours", 8))
-    score = list(sc.get("hour_score") or HOUR_SCORE)
-    gap = {"short": 24.0 / per_day * 0.75, "long": 20.0}[kind if kind == "long" else "short"]
+    k = "long" if kind == "long" else "short"
+    slots = [(0,) + _parse_hm(x) for x in (sc.get(f"{k}_slots") or DAY_SLOTS[k])]
+    slots += [(1,) + _parse_hm(x) for x in (sc.get("morning_slots") or MORNING_SLOTS)]  # next morning
     now = datetime.now().astimezone()
-    earliest = now + timedelta(hours=2 if kind == "long" else 1)  # time to upload + YouTube to process
-    earliest = earliest.replace(second=0, microsecond=0) + timedelta(minutes=(30 - earliest.minute % 30) % 30)
-    taken_local = [(t.astimezone(), k if k in ("short", "long") else "short") for t, k in taken]
-    same = [t for t, k in taken_local if k == kind]
-
-    def ok(c: datetime) -> bool:
-        if any(abs((c - t).total_seconds()) < 3600 for t, _ in taken_local):
-            return False
-        if any(abs((c - t).total_seconds()) < gap * 3600 for t in same):
-            return False
-        if kind == "short":  # never more than shorts_per_day Shorts in any 24 h
-            near = sum(1 for t in same if abs((c - t).total_seconds()) < 12 * 3600)
-            return near < per_day
-        return True
-
-    cands = [earliest + timedelta(minutes=30 * i) for i in range(int(7 * 48))]
-    first = next((c for c in cands if ok(c)), None)
-    if first is None:
-        return earliest
-    inside = [c for c in cands if first <= c <= first + timedelta(hours=window) and ok(c)]
-    return max(inside, key=lambda c: (score[c.hour] - 0.04 * (c - first).total_seconds() / 3600, -c.timestamp()))
+    earliest = now + timedelta(hours=2 if k == "long" else 1)  # time to upload + for YouTube to process it
+    taken_local = [(t.astimezone(), x if x in ("short", "long") else "short") for t, x in taken]
+    day = max(made or now.date(), now.date())
+    for _ in range(60):
+        for plus, h, m in slots:
+            d = day + timedelta(days=plus)
+            c = now.replace(year=d.year, month=d.month, day=d.day, hour=h, minute=m, second=0, microsecond=0)
+            if c < earliest:
+                continue
+            if any(abs((c - t).total_seconds()) < 3600 for t, _ in taken_local):
+                continue
+            return c
+        day = day + timedelta(days=1)
+    return earliest.replace(second=0, microsecond=0)
 
 
 def load_json(p: Path, default):

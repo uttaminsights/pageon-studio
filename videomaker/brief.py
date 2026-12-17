@@ -80,7 +80,7 @@ def parse(text: str, defaults: dict | None = None) -> dict:
     said_set: set[str] = set()  # what the request really said (the Make page switches follow only these)
     m = re.search(r"\b(\d+|one|two|three|four|five|ek|do|teen)\s*(?:x\s*)?shorts?\b", t)
     if m:
-        d["shorts"] = int(max(0, min(5, _n(m.group(1)) or 2)))
+        d["shorts"] = int(max(0, min(6, _n(m.group(1)) or 2)))
         said_set.add("shorts")
     elif re.search(r"\bno shorts?\b|\bwithout shorts?\b|\bonly (?:a |the )?(?:long|full) video\b", t):
         d["shorts"] = 0
@@ -237,13 +237,15 @@ SHORT_STYLE_NAMES = {
     "longshot": "Long shots / headshots only", "countdown": "Top 5 kills countdown",
     "egocheck": "Ego check (streak, then died)", "montage": "Mixed kill montage",
     "nade": "Nade / molotov wipes", "clutch": "Clutch moments", "revenge": "Revenge tour",
+    "clutch1v": "1vX clutch (S&D, team dead)",
 }
 SHORT_STYLE_WORDS = [  # checked in this order inside each part of the request
     ("egocheck", r"ego ?check|then (?:i )?died|karma"),
     ("nade", r"\bnades?\b|grenades?|molotovs?|explosi|frag"),
     ("revenge", r"revenge|payback"),
+    ("clutch1v", r"\b1 ?v(?:s)? ?(?:[1-5]|x)\b|\bclutch\b|last (?:one|man) (?:alive|standing)|no team|team (?:is )?dead"),
     ("clutch", r"\bsav(?:e|ed|ior)\b|kingslayer|clutches|low hp|survivor"),
-    ("round", r"best round|clutch|\bace\b|one round|\b1 ?v(?:s)? ?[2-5]\b"),
+    ("round", r"best round|\bace\b|one round|most kills in (?:a|one) round"),
     ("streak", r"without (?:dying|death|dieing|die|dead|getting killed)|(?:dont|don't|do not|never) die|no death"
                r"|one life|\bnuke\b|kill ?streak|\bstreak|(?:max|most|maximum|highest) kills?"),
     ("multikill", r"triple kills?|double kills?|multi ?kills?|fury kills?"),

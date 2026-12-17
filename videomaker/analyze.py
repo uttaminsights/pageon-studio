@@ -137,13 +137,13 @@ def video_events(path: Path, info: ff.MediaInfo, cfg: dict, template_dir: Path):
     * Deaths: a short HUD gap in the middle of play = killcam / respawn screen.
     """
     if not info.has_video:
-        return [], [(0.0, info.duration)]
+        return [], [(0.0, info.duration)], []
     from . import killscan
     a = cfg["analysis"]
     r = killscan.scan_fast(path) if a.get("fast_scan", True) else killscan.scan(path)
     fps, n = r["fps"], r["n"]
     if n < fps * 5:
-        return [], [(0.0, info.duration)]
+        return [], [(0.0, info.duration)], []
     E = np.unpackbits(np.array(r["edges"]), axis=1)[:, : 240 * 135].astype(np.float32)
     freq = E.mean(axis=0)
     static = freq > a.get("hud_static_freq", 0.45)
@@ -180,7 +180,7 @@ def video_events(path: Path, info: ff.MediaInfo, cfg: dict, template_dir: Path):
         if "long shot" in names or "headshot" in names:
             events.append(Event(t, "medal", 1.0 + bonus, ", ".join(names)))
     print(f"   real kills read on screen: {n_kill}")
-    return events, ranges
+    return events, ranges, r.get("hud", [])
 
 
 _whisper_model = None
@@ -230,7 +230,7 @@ def analyze_clip(path: Path, cfg: dict) -> dict:
         events += audio_events(samples, cfg)
         sev, captions = speech_events(samples, cfg)
         events += sev
-    vev, gameplay = video_events(path, info, cfg, Path(cfg["assets_folder"]) / "templates")
+    vev, gameplay, hud = video_events(path, info, cfg, Path(cfg["assets_folder"]) / "templates")
     events += vev
     events.sort(key=lambda e: e.t)
     counts: dict[str, int] = {}
@@ -239,4 +239,5 @@ def analyze_clip(path: Path, cfg: dict) -> dict:
     print(f"   events: {counts or 'none'}")
     return {"source": str(path), "duration": info.duration, "width": info.width, "height": info.height,
             "has_audio": info.has_audio, "events": [e.to_dict() for e in events], "captions": captions,
-            "gameplay": [(round(a0, 2), round(b0, 2)) for a0, b0 in gameplay]}
+            "gameplay": [(round(a0, 2), round(b0, 2)) for a0, b0 in gameplay],
+            "hud": hud, "hud_fps": 1.0}  # S&D reading, one row per second (snd.read_hud)

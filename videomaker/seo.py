@@ -187,7 +187,8 @@ def instagram_caption(cfg: dict, title: str, m: dict) -> str:
 
 
 TITLE_EMOJI = {"streak": "🔥", "nade": "💥", "longshot": "🎯", "multikill": "⚡", "clutch": "🧠", "revenge": "😤",
-               "fastest": "⚡", "countdown": "🏆", "moment": "🔥", "montage": "🔥", "round": "💀", "egocheck": "💀"}
+               "fastest": "⚡", "countdown": "🏆", "moment": "🔥", "montage": "🔥", "round": "💀", "egocheck": "💀",
+               "clutch1v": "😱"}
 
 
 def content_title(m: dict) -> str:

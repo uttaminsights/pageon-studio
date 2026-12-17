@@ -265,7 +265,7 @@ def apply(pieces: list[dict], plan: dict, short: dict | None = None) -> list[str
             off = plan["beat_offset"] = music_beat_offset(plan["music"], float(plan.get("bpm") or 110))
         if _beat_align(pieces, beat, float(off), is_short):
             done.append("beat sync")
-    if fx["counter"] and is_short and short.get("short_kind") in ("streak", "round", "fastest"):
+    if fx["counter"] and is_short and short.get("short_kind") in ("streak", "round", "fastest", "clutch1v", "fullround"):
         kills = sorted({e["t"] for c in (short.get("clips") or [short]) for e in c.get("events", [])
                         if e["kind"] == "kill"})
         _counter(pieces, "h*0.46", kills)

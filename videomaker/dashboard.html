@@ -508,7 +508,7 @@ $('quick').innerHTML = QUICK.map(q=>`<span class="chip click" onclick="addBrief(
 const SHORT_KINDS=[['auto','App picks (a style you haven\'t posted lately)'],['streak','Most kills without dying'],['multikill','Triple + double kills only'],
   ['longshot','Long shots / headshots only'],['fastest','Fastest kills'],['countdown','Top 5 kills countdown'],['moment','One fight, no cuts'],
   ['nade','Nade / molotov wipes'],['clutch','Clutch moments (saves, their best player)'],['revenge','Revenge tour'],
-  ['montage','Mixed kill montage'],['round','Best S&D round (ACE / clutch)'],['egocheck','Ego check (shows the death!)']];
+  ['montage','Mixed kill montage'],['clutch1v','1v2 / 1v3 clutch (S&D, team dead)'],['round','Best S&D round (most kills)'],['egocheck','Ego check (shows the death!)']];
 const CTL_DEF={genre:'montage',shorts:3,lengths:[30,45,60],styles:[],long:true,minutes:8,no_deaths:true};
 let C=Object.assign({},CTL_DEF,JSON.parse(localStorage.getItem('pageon_ctl')||'{}'));
 function saveCtl(){ localStorage.setItem('pageon_ctl',JSON.stringify(C)); renderCtl(); }
@@ -520,7 +520,7 @@ function renderCtl(){
     <select onchange="C.styles[${i}]=this.value;saveCtl()">${SHORT_KINDS.map(([k,l])=>`<option value="${k}" ${(C.styles[i]||'auto')===k?'selected':''}>${l}</option>`).join('')}</select></div>`).join('');
   $('ctl').innerHTML=`
   <div class="line"><b>Video type</b><div>${seg([['montage','🔥 Kill montage'],['highlights','🎯 Highlights'],['funny','😂 Funny'],['gunsmith','🔫 Loadout']],C.genre,"setC.bind(null,'genre')")}</div></div>
-  <div class="line"><b>Shorts</b><div>${seg([[0,'None'],[1,'1'],[2,'2'],[3,'3'],[4,'4'],[5,'5']],n,"setC.bind(null,'shorts')")}</div></div>
+  <div class="line"><b>Shorts</b><div>${seg([[0,'None'],[1,'1'],[2,'2'],[3,'3'],[4,'4'],[5,'5'],[6,'6']],n,"setC.bind(null,'shorts')")}</div></div>
   <div class="line ${n?'':'off'}"><b>Short length</b><div>${seg([[30,'30 s'],[45,'45 s'],[60,'60 s']],C.lengths,'togLen')}
     <div class="muted small" style="margin-top:4px">Pick one or more. Each Short gets the longest length its kills can fill - never padded with walking or deaths (if there isn't enough action, it ends early).</div></div></div>
   ${n&&C.genre==='montage'?`<div class="line"><b>Each Short's style</b><div class="stack" style="gap:6px">${sty}</div></div>`:''}
@@ -727,9 +727,10 @@ function renderPlan(){
   $('plan-brief').innerHTML=(P.brief?`You asked: <i>"${esc(P.brief)}"</i>`:'')+
     `<div class="understood" style="margin-top:8px">${[o.genre&&o.genre.toUpperCase(), o.long?`Full video ${o.min_minutes}-${o.max_minutes} min`:'No full video',
       `${(P.shorts||[]).length} Shorts`, o.long&&o.long_style&&('Style: '+LONG_NAMES[o.long_style]),
-      o.mode&&o.genre==='montage'&&(o.mode==='snd'?'Search & Destroy':'Multiplayer'), P.gun&&('Gun: '+P.gun), o.safe?'Copyright-safe':null, o.memes===false?'No memes':null, o.music===false?'No music':null]
+      o.mode&&o.genre==='montage'&&({snd:'Search & Destroy',mp:'Multiplayer',mixed:'Multiplayer + S&D'}[o.mode]||'Multiplayer'), P.gun&&('Gun: '+P.gun), o.safe?'Copyright-safe':null, o.memes===false?'No memes':null, o.music===false?'No music':null]
       .filter(Boolean).map(x=>`<span class="chip on">${esc(x)}</span>`).join('')}</div>`+
-    (o.genre==='montage'&&o.mode_why?`<div class="muted small" style="margin-top:6px">Game mode ${o.mode==='snd'?'Search & Destroy':'Multiplayer'}: ${esc(o.mode_why)}. Wrong? Write "snd" or "mp" in your request.</div>`:'');
+    (o.genre==='montage'&&o.mode_why?`<div class="muted small" style="margin-top:6px">Game mode ${({snd:'Search & Destroy',mp:'Multiplayer',mixed:'Multiplayer + S&D'}[o.mode]||'Multiplayer')}: ${esc(o.mode_why)}. Wrong? Write "snd" or "mp" in your request.</div>`:'')+
+    (P.practice||[]).map(p=>`<div class="small" style="margin-top:6px">🎯 <b>Sniper practice</b> (${esc(p.source)}): ${p.rounds} rounds, ${p.won} won · ${p.kills} kills · ${p.multi_rounds} rounds with 2+ kills · 1v2+ clutches won ${p.clutches_won}/${p.clutches} · knife out <b>${Math.round(p.knife_share*100)}%</b> of your alive time <span class="muted">(run with the knife, raise the sniper only to peek)</span></div>`).join('');
   const icon={ok:'✅',warn:'⚠️',bad:'⛔',info:'ℹ️'};
   const crCls=cr.status==='bad'?'bad':cr.status==='warn'?'warn':'ok';
   const used=[...P.moments,...P.spare].filter(m=>m.use);

@@ -800,7 +800,30 @@ def montage_short_pieces(m: dict, beat: float, first_texts: list, sfx: str | Non
             out.append(ps)
         return out
 
-    groups = build(clips)
+    if all(c.get("cut") for c in clips):  # exact cuts chosen for this Short (build-up, kill, after): used as is
+        trs = fresh_transitions(len(clips), seed=f"{clips[0]['source']}{clips[0]['start']}")
+        groups = []
+        for i, c in enumerate(clips):
+            a, b = c["cut"]
+            if i == len(clips) - 1 and not m.get("clean"):  # the final kill keeps its slow-mo punch
+                ps = montage_pieces({**c, "start": a, "end": b}, beat, trs[i] or "flash", sfx=sfx)
+                ps[0]["dur"] = (ps[0]["start"] + ps[0]["dur"]) - a
+                ps[0]["start"] = a
+                tail = ps[-1]
+                if tail.get("speed", 1) == 1 and b > tail["start"] + tail["dur"]:
+                    tail["dur"] = b - tail["start"]
+                if i == 0 and first_texts:
+                    ps[0]["texts"] = list(ps[0].get("texts") or []) + list(first_texts)
+            else:
+                ps = clean_pieces(c, "flash" if i == 0 else trs[i], first_texts if i == 0 else None, start=a, end=b)
+            for p in ps:
+                p["_clip"] = c
+            groups.append(ps)
+        total0 = sum(p["dur"] for g in groups for p in g)
+        target = total0
+        m["length"] = round(total0, 2)
+    else:
+        groups = build(clips)
     total = lambda gs: sum(p["dur"] for g in gs for p in g)  # noqa: E731
     while total(groups) > target + 0.05 and len(clips) > 2:  # too long: drop the weakest middle clip
         # (a "without dying" Short keeps every fight of its best life: other runs go first)
@@ -822,7 +845,7 @@ def montage_short_pieces(m: dict, beat: float, first_texts: list, sfx: str | Non
     # Give the clips a little more build-up instead (the fight starting), inside the same life.
     # a "kills without dying" Short is ONE life: the walk-up between its fights is part of the story,
     # so its clips may get a longer build-up (never reaching back into the previous clip's footage)
-    streak = m.get("short_kind") in ("streak", "round")
+    streak = m.get("short_kind") in ("streak", "round", "clutch1v", "fullround")
     # (short build-ups only: the fight starting, never half a minute of walking)
     step, lead_cap = (1.0, 5.0) if streak else (0.5, 3.0)
     for rnd in range(10):
@@ -864,6 +887,15 @@ def montage_short_pieces(m: dict, beat: float, first_texts: list, sfx: str | Non
             from .moments import short_hook
             t["text"] = short_hook({**m, "length": int(target)})
     return pieces
+
+
+def thumb_kills(m: dict) -> int:
+    """The number on a Short's thumbnail = the number its title promises (10 KILLS WITHOUT DYING shows 10,
+    not the 30 kills of every clip in it; 3 KILLS ONE NADE shows 3)."""
+    kind = m.get("short_kind")
+    if kind == "nade" and m.get("nade_kills"):
+        return int(m["nade_kills"])
+    return int(m.get("streak_best") or m.get("kills") or m.get("signals", {}).get("kill", 0))
 
 
 def _meme_editor(cfg: dict, plan: dict):
@@ -978,6 +1010,9 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
         pieces += montage_pieces(m, 60 / plan.get("bpm", 110), tr, overlay, text=meme.get("text"),
                                  sfx=meme.get("sfx"))
         pieces[0]["texts"] = pieces[0]["texts"][1:] + [dict(first[0], t1=2.0)]
+    elif m.get("clean") and not m.get("clips"):  # one unbroken play, as it happened (no slow-mo / replay)
+        pieces = clean_pieces(m, None, None, start=m["start"], end=m["end"])
+        m["length"] = round(m["end"] - m["start"], 2)
     elif m.get("clips"):
         pieces = montage_short_pieces(m, 60 / plan.get("bpm", 110), first, meme.get("sfx"))
     elif genre == "montage":
@@ -1032,6 +1067,9 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
     if m.get("caption") and m.get("caption_tpl"):  # numbers from the finished edit, not the plan
         from . import captions as captions_mod
         m["caption"] = captions_mod.refresh(m) or m["caption"]
+    clean = bool(m.get("clean"))  # clean round / life: no caption, effects, memes or voice over the play
+    if clean:
+        m.pop("caption", None)
     if m.get("caption"):  # the caption opens the Short and goes away after ~3 s, so the gameplay stays clear
         t = 0.0
         for p in pieces:
@@ -1039,23 +1077,23 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
             if t < 3.0:
                 p["texts"].append({"text": m["caption"], "style": "caption", "t0": 0.0, "t1": round(3.0 - t, 3)})
             t += p["dur"]
-    if plan and plan.get("fx"):  # editing effects chosen on the plan page (speed ramps, replay, counter...)
+    if plan and plan.get("fx") and not clean:  # editing effects chosen on the plan page (speed ramps, replay...)
         from . import style as fxstyle
         did = fxstyle.apply(pieces, plan, m)
         if did:
             print(f"   effects: {', '.join(did)}")
-    ed = _meme_editor(cfg, plan)
+    ed = None if clean else _meme_editor(cfg, plan)
     if ed:  # one meme in the top panel right after a kill (never in the hook or under the end card)
         try:
             total = float(target) if target else sum(p["dur"] for p in pieces)
-            got = ed.place_short(pieces, canvas.fps, total)
+            got = (ed.place_round(pieces, canvas.fps, total, m) if m.get("short_kind") == "fullround" else ed.place_short(pieces, canvas.fps, total))
             if got:
                 print(f"   meme: {got}")
                 ed.save()
         except Exception as e:
             print(f"   meme skipped: {e}")
     try:  # Pageon speaks: the caption at the start + a reaction on the best kill (lips move in the top panel)
-        said = short_voice(pieces, m, cfg, r.work, canvas.fps)
+        said = [] if clean else short_voice(pieces, m, cfg, r.work, canvas.fps)
         if said:
             print("   voice: " + " | ".join(said))
     except Exception as e:
@@ -1109,7 +1147,7 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
         tag = " • ".join(t for t in (meds[0].upper() if meds else "", gun.upper()) if t)
         shortthumb.make_short_thumbnails(best["source"], best["key"], out_dir, f"short_{idx}",
                                          r.work / "sthumb", Path(cfg["assets_folder"]),
-                                         kills=m.get("kills") or m.get("signals", {}).get("kill", 0),
+                                         kills=thumb_kills(m),
                                          medals=meds, gun=gun, tag=tag, series_n=m.get("series_n"))
     except Exception as e:
         print(f"   short thumbnail failed: {e}")

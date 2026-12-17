@@ -152,6 +152,29 @@ class MemeEditor:
                 got.append(f"{t:.0f}s {m['tag']}: {meme['title'][:35]}")
         return " | ".join(got) or None
 
+    def place_round(self, pieces: list[dict], fps: int, total: float, m: dict) -> str | None:
+        """One-round Short: a short funny meme in the top panel right after EACH kill of the round
+        (not just the 1-2 rare ones), at least 4.5 s apart, clear of the opening caption and the end card."""
+        kills = sorted(e["t"] for e in m.get("events", []) if e["kind"] == "kill")
+        rare = {round(x["t"], 1): x for x in getattr(self, "moments", None) or [] if x["src"] == m["source"]}
+        moods = ["reaction", "hype", "multikill"]
+        got, last = [], -99.0
+        for n, k in enumerate(kills):
+            hit = self._video_time(pieces, fps, m["source"], k)
+            if not hit:
+                continue
+            t, i, lt = hit
+            if t < 2.5 or t > total - 3.5 or t - last < 4.5 or pieces[i].get("meme_overlays"):
+                continue
+            special = rare.get(round(k, 1))
+            meme = (self.pick(special["folder"], special["words"]) if special
+                    else self.pick("multikill" if n == len(kills) - 1 else moods[n % len(moods)]))
+            if meme:
+                self._attach(pieces, i, meme, lt + 0.25, "top", 2.0)
+                got.append(f"{t:.0f}s: {meme['title'][:30]}")
+                last = t
+        return " | ".join(got) or None
+
     def _place_short_old(self, pieces: list[dict], fps: int, total: float) -> str | None:
         """One meme in the top panel, right after the latest kill that is clear of the hook and the end card."""
         ev = [e for e in self._events(pieces, fps) if e[3] == "kill" and 3.0 <= e[0] <= total - 4.5]
