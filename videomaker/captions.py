@@ -30,6 +30,16 @@ LINES = {
         ("{k} kills in one round", ""), ("One round, {k} kills", ""),
         ("Full ACE: all 5 in one round", "k>=5"), ("Clutch or kick? {k} kills in one round", ""),
     ],
+    "fullround": [
+        ("One round. {k} kills. No cuts.", ""), ("Watch the whole round: {k} kills", ""),
+        ("{k} kills, one round - with a sniper", "sniper"), ("Full ACE: all 5 in one round", "k>=5"),
+        ("Rate this round 1-10", ""),
+    ],
+    "clutch1v": [
+        ("Whole team dead. 1v{vs}.", "won2"), ("1v{vs}... watch till the end", "won2"),
+        ("They thought it was over", "won"), ("Last one alive, no pressure", "won"),
+        ("Clutch or kick?", ""), ("1v{vs}, {k} kills - so close", "lost"),
+    ],
     "multikill": [
         ("Only multi-kills in this one", "all_multi"), ("{multi_word} at the end", "multi>=3"),
         ("{n} fights, {k} kills", "n>=2"), ("Which one was the cleanest?", ""), ("Rate these 1-10", ""),
@@ -84,7 +94,10 @@ def facts(m: dict) -> dict:
             "died": any(e["kind"] == "death" for e in evs),
             "longshot": any("long shot" in x for x in meds), "all_longshot": all("long shot" in x for x in meds),
             "all_headshot": all("headshot" in x for x in meds),
-            "all_multi": all(multi_level(c) >= 2 for c in clips)}
+            "all_multi": all(multi_level(c) >= 2 for c in clips),
+            "vs": m.get("clutch_vs") or 1, "won": bool(m.get("clutch_won")),
+            "won2": bool(m.get("clutch_won")) and (m.get("clutch_vs") or 1) >= 2, "lost": m.get("clutch_won") is False,
+            "sniper": bool(m.get("sniper"))}
 
 
 def _fits(rule: str, f: dict) -> bool:

@@ -422,11 +422,16 @@ class Renderer:
         ff.run(args, cwd=self.work)
         return out
 
+    def _tag_key(self) -> str:
+        import hashlib
+        return hashlib.md5((self.c.tag or "").encode("utf-8")).hexdigest()[:8]
+
     def _panel_files(self) -> tuple[Path, Path]:
         """Brand panel + face-cam badge images for this Short (made once, reused by every piece)."""
         from . import panel
         c = self.c
-        brand, badge = self.work / "top_brand.png", self.work / "top_badge.png"
+        k = self._tag_key()  # the tag (series number...) is in the image: a re-render with a new number redraws it
+        brand, badge = self.work / f"top_brand_{k}.png", self.work / f"top_badge_{k}.png"
         if not brand.exists():
             panel.brand_panel(brand, c.W, c.top_h, c.channel, c.handle, c.tag, c.assets)
             panel.cam_badge(badge, c.W, c.top_h, c.channel, c.tag, c.assets)
@@ -455,7 +460,7 @@ class Renderer:
         from . import panel
         c = self.c
         fps = c.fps
-        bg = self.work / "top_avatar_bg.png"
+        bg = self.work / f"top_avatar_bg_{self._tag_key()}.png"
         if not bg.exists():
             panel.avatar_background(bg, c.W, c.top_h, c.channel, c.tag, c.assets)
         fg.append(self._held(bg, dur, args, n_in, "format=rgba,") + "[avbg]")
