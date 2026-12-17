@@ -816,6 +816,11 @@ def montage_short_pieces(m: dict, beat: float, first_texts: list, sfx: str | Non
                     ps[0]["texts"] = list(ps[0].get("texts") or []) + list(first_texts)
             else:
                 ps = clean_pieces(c, "flash" if i == 0 else trs[i], first_texts if i == 0 else None, start=a, end=b)
+            if c.get("replay"):  # a shot worth seeing again: slow + zoomed into the scope
+                ps[0].update(speed=0.4, zoom="punch", src_volume=0.6, dur=round((b - a) / 0.4, 3),
+                             texts=list(ps[0].get("texts") or []) + [{"style": "custom", "text": "REPLAY", "size": 42,
+                                 "color": "0x39FF78", "box": "0x0B140E@0.6", "x": "40", "y": "h*0.40", "t0": 0.0,
+                                 "t1": 1.2}], transition="glitch", replay=True)
             for p in ps:
                 p["_clip"] = c
             groups.append(ps)
@@ -996,6 +1001,8 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
     r = Renderer(cfg, canvas, work / f"short_{idx}")
     hook = m.get("hook") or cfg["memes"]["short_hooks"].get(m["label"], "WAIT FOR IT...")
     first = [{"text": hook, "t0": 0, "t1": 3.0, "style": "hook"}]
+    if m.get("clean"):  # clean style: nothing written over the play
+        first = []
     if m.get("caption"):  # a relatable caption all video long replaces the 3 s stats hook (viral CODM style)
         first = []
     tr = style.get("transition", "flash")
