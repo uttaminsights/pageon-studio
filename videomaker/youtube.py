@@ -340,8 +340,12 @@ HOUR_SCORE = [0.75, 0.65, 0.6, 0.7, 0.95, 1.0, 1.0, 0.95, 0.7, 0.4, 0.35, 0.4,
               0.55, 0.6, 0.5, 0.5, 0.55, 0.65, 0.8, 0.9, 0.95, 0.9, 0.85, 0.8]
 
 
-DAY_SLOTS = {"short": ["18:30", "20:30", "22:30"], "long": ["19:30"]}  # India prime time (your local time)
-MORNING_SLOTS = ["05:30", "07:30"]  # the next morning, before your new videos (also US evening)
+# one post every 5-6 hours, each at a good hour (your local time, India). 06:30 = US evening (8-9 PM
+# New York), 12:30 = India lunch break, 18:30 = India evening prime time, 23:30 = India late night +
+# Europe evening. 4 posts a day also stays under YouTube's daily upload limit for the channel.
+POST_SLOTS = ["06:30", "12:30", "18:30", "23:30"]
+LONG_SLOTS = ["18:30", "12:30"]  # full videos: India prime time first
+MIN_GAP_HOURS = 5
 
 
 def run_day(run_name: str | None):
@@ -354,29 +358,29 @@ def run_day(run_name: str | None):
     return date(int(m[1]), int(m[2]), int(m[3]))
 
 
-def suggest_time(kind: str, taken: list[tuple[datetime, str]], cfg: dict, made=None) -> datetime:
-    """When to post (the user's rule, 2026-12-17): a day's videos all go out BEFORE the next morning's
-    new videos - that evening's prime-time slots first (schedule.short_slots / long_slots), then the
-    next morning's early slots (schedule.morning_slots, 05:30 / 07:30 India = US evening). A slot is
-    free if no other video (on this PC or already on YouTube = taken) is within 1 h of it. When that
-    window is full - or has passed - the next evening + morning, and so on.
+def suggest_time(kind: str, taken: list[tuple[datetime, str]], cfg: dict, made=None,
+                 not_before: datetime | None = None) -> datetime:
+    """When to post (the user's rule, 2026-12-18): one video every 5-6 hours, each at a good hour.
+    The next free slot (schedule.post_slots; full videos schedule.long_slots) that is at least
+    schedule.min_gap_hours away from every other video (on this PC or already on YouTube = taken).
 
-    made: the date the video was made (its folder name); today if missing or already past."""
+    not_before: the earliest the video can be on YouTube (e.g. when the daily upload limit frees up).
+    made: kept for older callers; the next free slot is used whatever day the video was made."""
     sc = cfg.get("schedule", {})
     k = "long" if kind == "long" else "short"
-    slots = [(0,) + _parse_hm(x) for x in (sc.get(f"{k}_slots") or DAY_SLOTS[k])]
-    slots += [(1,) + _parse_hm(x) for x in (sc.get("morning_slots") or MORNING_SLOTS)]  # next morning
+    names = (sc.get("long_slots") or LONG_SLOTS) if k == "long" else (sc.get("post_slots") or POST_SLOTS)
+    slots = sorted(_parse_hm(x) for x in names)
+    gap = float(sc.get("min_gap_hours", MIN_GAP_HOURS)) * 3600 - 60
     now = datetime.now().astimezone()
     earliest = now + timedelta(hours=2 if k == "long" else 1)  # time to upload + for YouTube to process it
-    taken_local = [(t.astimezone(), x if x in ("short", "long") else "short") for t, x in taken]
-    day = max(made or now.date(), now.date())
+    if not_before:
+        earliest = max(earliest, not_before.astimezone() + timedelta(hours=1))
+    taken_local = [t.astimezone() for t, _ in taken]
+    day = now.date()
     for _ in range(60):
-        for plus, h, m in slots:
-            d = day + timedelta(days=plus)
-            c = now.replace(year=d.year, month=d.month, day=d.day, hour=h, minute=m, second=0, microsecond=0)
-            if c < earliest:
-                continue
-            if any(abs((c - t).total_seconds()) < 3600 for t, _ in taken_local):
+        for h, m in slots:
+            c = now.replace(year=day.year, month=day.month, day=day.day, hour=h, minute=m, second=0, microsecond=0)
+            if c < earliest or any(abs((c - t).total_seconds()) < gap for t in taken_local):
                 continue
             return c
         day = day + timedelta(days=1)
