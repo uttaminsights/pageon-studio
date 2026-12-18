@@ -1017,6 +1017,10 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
         pieces += montage_pieces(m, 60 / plan.get("bpm", 110), tr, overlay, text=meme.get("text"),
                                  sfx=meme.get("sfx"))
         pieces[0]["texts"] = pieces[0]["texts"][1:] + [dict(first[0], t1=2.0)]
+    elif m.get("clean") and m.get("segments"):  # a few real-speed parts: e.g. the round -> VICTORY -> MVP card
+        pieces = [p for a, b in m["segments"] for p in clean_pieces(m, "flash", None, start=a, end=b)]
+        pieces[0]["transition"] = None
+        m["length"] = round(sum(b - a for a, b in m["segments"]), 2)
     elif m.get("clean") and not m.get("clips"):  # one unbroken play, as it happened (no slow-mo / replay)
         pieces = clean_pieces(m, None, None, start=m["start"], end=m["end"])
         m["length"] = round(m["end"] - m["start"], 2)
