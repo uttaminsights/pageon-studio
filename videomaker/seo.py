@@ -63,6 +63,13 @@ SHORT_TEMPLATES = {"fail": ["Bro Really Did That 💀", "Skill Issue In COD Mobi
                    "montage": ["Wait For The Last Kill 🔥", "Smoothest CODM Clip Ever? 🎵", "Rate This 1-10 🔥",
                                "Bro Is Him 😈"]}
 
+# fallback names when every usual title is already on the channel (any kind of Short)
+FRESH_TITLES = ["Full Round, No Cuts 🎯", "Round Wiped 💀", "Three Down, Round Over 🔥", "Hold That Angle 🎯",
+                "No Time To Reload ⚡", "They Never Saw It Coming 😈", "One Round, Zero Mercy 🔥",
+                "Clean Round In CODM 🎯", "Watch How This Round Ends 👀", "Nobody Left Standing 💀",
+                "Aim Was Locked In 🎯", "This Round Was Personal 😤", "Back To Back To Back 🔥",
+                "Cleared The Whole Site 💣", "Too Fast To React ⚡", "Smooth Like Butter 🧈"]
+
 BASE_TAGS = {
     "funny": ["cod mobile funny moments", "codm funny moments", "call of duty mobile funny moments", "codm memes",
               "codm fails", "funny moments", "cod mobile memes"],
@@ -225,13 +232,25 @@ def write_short(path, cfg, m, plan: dict | None = None) -> dict:
         used |= {base(v.get("title", "")) for v in analytics.load()["videos"].values() if v.get("title")}
     except Exception:
         pass
+    try:  # ...and what is really on the channel (videos uploaded before the ledger, or by hand in Studio)
+        from . import youtube
+        if youtube.is_connected():
+            used |= {base(v.get("title", "")) for v in youtube.channel_overview().get("videos", [])}
+    except Exception:
+        pass
+    part = info["title"][len(base(info["title"])):]  # " | Road To 1K #9 #codm #shorts"
     own = content_title(m)
     if own:
-        part = info["title"][len(base(info["title"])):]  # " | Road To 1K #9 #codm #shorts"
         options = [own + part] + options
+    # every usual option already used: a fresh name instead of repeating one ("Bro Is Him" x5)
+    spare = list(FRESH_TITLES)
+    random.Random(f"{m.get('source', '')}{m.get('start', '')}").shuffle(spare)
+    options += [t + part for t in spare]
     title = next((t for t in options if base(t) not in used), options[0])
+    desc = info["description"].split("\n", 1)  # its first line = the title's hook, not another random one
+    desc = base(title) + ("\n" + desc[1] if len(desc) > 1 else "")
     data = {"kind": "short", "genre": (plan or {}).get("genre", "funny"), "title": title,
-            "title_options": [title] + [t for t in options if t != title], "description": info["description"],
+            "title_options": [title] + [t for t in options if t != title], "description": desc,
             "tags": info["tags"], "instagram": instagram_caption(cfg, title, m),
             "pin_comment": info.get("pin_comment", ""), "series": m.get("series_n")}
     path.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
