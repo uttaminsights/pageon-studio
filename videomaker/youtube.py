@@ -340,12 +340,12 @@ HOUR_SCORE = [0.75, 0.65, 0.6, 0.7, 0.95, 1.0, 1.0, 0.95, 0.7, 0.4, 0.35, 0.4,
               0.55, 0.6, 0.5, 0.5, 0.55, 0.65, 0.8, 0.9, 0.95, 0.9, 0.85, 0.8]
 
 
-# one post every 5-6 hours, each at a good hour (your local time, India). 06:30 = US evening (8-9 PM
-# New York), 12:30 = India lunch break, 18:30 = India evening prime time, 23:30 = India late night +
-# Europe evening. 4 posts a day also stays under YouTube's daily upload limit for the channel.
-POST_SLOTS = ["06:30", "12:30", "18:30", "23:30"]
-LONG_SLOTS = ["18:30", "12:30"]  # full videos: India prime time first
-MIN_GAP_HOURS = 5
+# 5 posts a day, one every ~4-4.5 hours, each at a good hour (your local time, India). 06:30 = US evening (8-9 PM
+# New York), 11:00 = India morning, 15:00 = India afternoon, 19:00 = India evening prime time, 23:00 = India
+# late night + Europe evening. 5 uploads a day stays well under the ~9 YouTube allowed this channel.
+POST_SLOTS = ["06:30", "11:00", "15:00", "19:00", "23:00"]
+LONG_SLOTS = ["19:00", "15:00"]  # full videos: India prime time first
+MIN_GAP_HOURS = 4
 
 
 def run_day(run_name: str | None):
@@ -360,7 +360,7 @@ def run_day(run_name: str | None):
 
 def suggest_time(kind: str, taken: list[tuple[datetime, str]], cfg: dict, made=None,
                  not_before: datetime | None = None) -> datetime:
-    """When to post (the user's rule, 2026-12-18): one video every 5-6 hours, each at a good hour.
+    """When to post (the user's rule, 2026-12-20): 5 Shorts a day, one every ~4-4.5 hours, each at a good hour.
     The next free slot (schedule.post_slots; full videos schedule.long_slots) that is at least
     schedule.min_gap_hours away from every other video (on this PC or already on YouTube = taken).
 

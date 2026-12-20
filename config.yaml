@@ -70,13 +70,14 @@ seo:
   extra_tags: ["pageon", "pageon legacy"]
 
 schedule:             # when videos go live (times are YOUR local time, India)
-  # rule (2026-12-18): one video every 5-6 hours, each at a good hour - never two close together
-  post_slots: ["06:30", "12:30", "18:30", "23:30"]  # 06:30 = US evening, 12:30 India lunch, 18:30 India prime, 23:30 late + Europe
-  long_slots: ["18:30", "12:30"]   # full videos: India prime time first
-  min_gap_hours: 5                 # no two videos closer than this
-  # YouTube lets a channel upload only so many videos a day (it does not say how many; ~10 for newer
-  # channels). Uploads above this wait in a queue and go up BY THEMSELVES when the 24 h window frees up.
-  max_uploads_per_day: 5
+  # rule (2026-12-20): 5 Shorts a day, one every ~4-4.5 h, each at a good hour
+  post_slots: ["06:30", "11:00", "15:00", "19:00", "23:00"]  # 06:30 US evening, 11:00 India morning, 15:00 afternoon, 19:00 India prime, 23:00 late + Europe
+  long_slots: ["19:00", "15:00"]   # full videos: India prime time first (that day's Short moves to the next slot)
+  min_gap_hours: 4                 # no two videos closer than this
+  # YouTube's real limit for this channel: it refused the 10th upload in 24 h (2026-12-18, after 9 went through).
+  # 7 = the 5 daily Shorts + room for a long video or a re-upload, still 2 below that. Uploads above this
+  # wait in a queue and go up BY THEMSELVES when the 24 h window frees up.
+  max_uploads_per_day: 7
 analysis:
   loud_spike_db: 9.0              # lower = finds more moments (but more boring ones)
   death_saturation_ratio: 0.55    # how grey the screen must get to count as a death
