@@ -183,6 +183,41 @@ def upload_budget() -> tuple[int, int, float]:
     return len(recent), cap, recent[len(recent) - cap] + 86400 + 300
 
 
+SERIES_RE = re.compile(r"\|\s*Road To 1K #(\d+)\b", re.I)
+
+
+def _series_n(run: str, file: str) -> int | None:
+    """The series episode number of a Short ("ROAD TO 1K #27"), from its upload info."""
+    n = youtube.load_json(OUT / run / f"{Path(file).stem}_UPLOAD_INFO.json", {}).get("series")
+    return int(n) if n else None
+
+
+def _channel_series() -> dict[int, tuple[str, str, str | None]]:
+    """Episode numbers already on YouTube, public or scheduled: {27: (video id, privacy, go-live ISO)}."""
+    out = {}
+    try:
+        data = youtube.channel_overview()
+    except Exception:
+        data = CHANNEL.get("data") or {}
+    for yv in data.get("videos", []):
+        m = SERIES_RE.search(yv.get("title", ""))
+        if m and (yv.get("privacy") == "public" or yv.get("publish_at")):
+            out.setdefault(int(m[1]), (yv["id"], yv["privacy"], yv.get("publish_at") or yv.get("published")))
+    return out
+
+
+def _last_episode_before(n: int) -> datetime | None:
+    """Latest go-live of any LOWER episode (on YouTube or waiting here): episode n must post after it."""
+    times = [datetime.fromisoformat(pa.replace("Z", "+00:00")) for k, (_, _, pa) in _channel_series().items()
+             if k < n and pa]
+    for r in list_runs():
+        for v in r["videos"]:
+            k, pa = _series_n(r["name"], v["file"]), v["status"].get("publish_at")
+            if k and k < n and pa and v["status"].get("state") in ("scheduled", "queued", "uploading", "waiting"):
+                times.append(datetime.fromisoformat(pa))
+    return max(times).astimezone() if times else None
+
+
 def _hold(run: str, file: str, until: float, why: str) -> None:
     """Park a video in the queue: the watcher uploads it by itself after `until` (not counted as a try)."""
     at = datetime.fromtimestamp(until).strftime("%a %H:%M")
@@ -535,21 +570,42 @@ def _watch_once() -> None:
                         if st.get("state") in ("failed", "waiting") and not signin and int(st.get("tries", 0)) < 4 \
                                 and time.time() > max(float(st.get("last_try") or st.get("last_reupload") or 0) + wait,
                                                       float(st.get("quota_wait_until") or 0)):
-                            due.append((st.get("publish_at") or "9999", r, v))
-                due.sort(key=lambda x: datetime.fromisoformat(x[0]).timestamp() if x[0] != "9999" else 1e12)
+                            due.append((r, v))
+                # series order: "ROAD TO 1K #27" goes up (and live) before #28; then the soonest go-live
+                due.sort(key=lambda x: (_series_n(x[0]["name"], x[1]["file"]) or 10 ** 6,
+                                        datetime.fromisoformat(x[1]["status"]["publish_at"]).timestamp()
+                                        if x[1]["status"].get("publish_at") else 1e12))
                 in_flight = sum(v["status"].get("state") == "queued" for r in list_runs() for v in r["videos"])
                 used, cap, _ = upload_budget()
                 room = max(0, cap - used - in_flight)  # "uploading" ones are already in `used`; never send more than YouTube allows: no refused uploads
-                for _, r, v in due[:room]:
+                on_channel = _channel_series()
+                for r, v in due:
                     st = v["status"]
+                    n = _series_n(r["name"], v["file"])
+                    if n and n in on_channel and (on_channel[n][1] == "public"
+                                                  or youtube.processing([on_channel[n][0]]).get(on_channel[n][0]) == "ready"):
+                        # this episode is ALREADY on YouTube and fine (e.g. the "stuck" copy a re-upload was
+                        # meant to replace finished by itself): never post it twice
+                        vid, priv, pa = on_channel[n]
+                        print(f"{r['name']}/{v['file']} is #{n}, already on YouTube ({vid}) -> not uploaded again")
+                        set_status(r["name"], v["file"], youtube_id=vid, yt="ready", replaces=None, error=None,
+                                   state="public" if priv == "public" else "scheduled", publish_at=pa,
+                                   url=f"https://youtube.com/shorts/{vid}")
+                        continue
+                    if room <= 0:
+                        break
+                    room -= 1
                     print(f"{datetime.now():%H:%M} uploading {r['name']}/{v['file']} from the queue")
                     info = youtube.load_json(OUT / r["name"] / f"{Path(v['file']).stem}_UPLOAD_INFO.json", {})
                     meta = {"title": st.get("title") or info.get("title", ""),
                             "description": info.get("description", ""), "tags": info.get("tags", [])}
                     when = datetime.fromisoformat(st["publish_at"]).astimezone() if st.get("publish_at") else None
-                    if not when or when <= datetime.now().astimezone() + timedelta(minutes=60):
+                    after = _last_episode_before(n) if n else None  # never before a lower number's post time
+                    if not when or when <= datetime.now().astimezone() + timedelta(minutes=60) \
+                            or (after and when <= after):
                         when = youtube.suggest_time("short" if "short" in v["file"] else "long", taken_slots(), cfg,
-                                                    youtube.run_day(r["name"]))
+                                                    youtube.run_day(r["name"]),
+                                                    not_before=after - timedelta(minutes=59) if after else None)
                     if st.get("state") == "failed":
                         set_status(r["name"], v["file"], reuploads=int(st.get("reuploads", 0)) + 1,
                                    last_reupload=time.time())
