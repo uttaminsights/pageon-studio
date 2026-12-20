@@ -154,10 +154,29 @@ def _log_upload() -> None:
     UPLOAD_LOG.write_text(json.dumps(log), encoding="utf-8")
 
 
+UPLOAD_LIMIT = ROOT / "upload_limit.json"  # the limit YouTube really enforced, learned when it refused an upload
+
+
+def _learn_limit(ok_uploads: int) -> None:
+    """YouTube refused an upload after `ok_uploads` in 24 h: never plan more than that for the next 7 days."""
+    cap = max(1, ok_uploads)
+    if cap < int(cfg.get("schedule", {}).get("max_uploads_per_day", 5)):
+        UPLOAD_LIMIT.write_text(json.dumps({"cap": cap, "at": time.time()}), encoding="utf-8")
+        print(f"YouTube's real limit looks like {cap} uploads / 24 h -> using that for 7 days")
+
+
+def upload_cap() -> int:
+    cap = int(cfg.get("schedule", {}).get("max_uploads_per_day", 5))
+    learned = youtube.load_json(UPLOAD_LIMIT, {})
+    if learned.get("cap") and time.time() - float(learned.get("at", 0)) < 7 * 86400:
+        cap = min(cap, int(learned["cap"]))
+    return cap
+
+
 def upload_budget() -> tuple[int, int, float]:
     """(uploads in the last 24 h, allowed per 24 h, when the next upload is allowed - epoch).
     YouTube counts a channel's uploads over a rolling 24 h - a re-upload of a stuck video counts too."""
-    cap = int(cfg.get("schedule", {}).get("max_uploads_per_day", 5))
+    cap = upload_cap()
     recent = sorted(t for t in youtube.load_json(UPLOAD_LOG, []) if time.time() - t < 86400)
     if len(recent) < cap:
         return len(recent), cap, time.time()
@@ -254,8 +273,9 @@ def _do_upload_now(run: str, file: str, meta: dict, mode: str, publish_at: datet
         if "uploadlimitexceeded" in low or "upload limit" in low or "daily upload limit" in low:
             # the CHANNEL's limit (rolling 24 h): wait in the queue; doesn't count as a try
             st0 = get_status(run).get(file, {})
+            _learn_limit(upload_budget()[0] - 1)  # this refused try was logged too: the ones before it got through
             used, cap, free_at = upload_budget()
-            until = max(free_at, time.time() + 4 * 3600)
+            until = max(free_at, time.time() + 3600)  # wait for the 24 h window, not blind retries into the wall
             print(f"YouTube upload limit hit after {used} uploads in 24 h -> waiting until {datetime.fromtimestamp(until):%H:%M}")
             set_status(run, file, tries=max(0, int(st0.get("tries", 1)) - 1))
             _hold(run, file, until, "YouTube's daily upload limit for the channel is reached.")
@@ -502,7 +522,9 @@ def _watch_once() -> None:
                                                       float(st.get("quota_wait_until") or 0)):
                             print(f"{datetime.now():%H:%M} {run}/{v['file']} stuck on YouTube -> uploading it again")
                             reupload(run, v["file"])
-                # a re-upload that failed (e.g. YouTube's daily limit): try again 3 h later, up to 4 times
+                # the upload queue + failed uploads (retried 20 min / 3 h later, up to 4 times): send ALL that fit
+                # the channel's 24 h budget now (they upload one after another), soonest go-live first
+                due = []
                 for r in list_runs():
                     for v in r["videos"]:
                         st = v["status"]
@@ -512,20 +534,26 @@ def _watch_once() -> None:
                             wait = 0
                         if st.get("state") in ("failed", "waiting") and not signin and int(st.get("tries", 0)) < 4 \
                                 and time.time() > max(float(st.get("last_try") or st.get("last_reupload") or 0) + wait,
-                                                      float(st.get("quota_wait_until") or 0)) \
-                                and not _upload_lock.locked():
-                            print(f"{datetime.now():%H:%M} retrying the upload of {r['name']}/{v['file']}")
-                            info = youtube.load_json(OUT / r["name"] / f"{Path(v['file']).stem}_UPLOAD_INFO.json", {})
-                            meta = {"title": st.get("title") or info.get("title", ""),
-                                    "description": info.get("description", ""), "tags": info.get("tags", [])}
-                            when = datetime.fromisoformat(st["publish_at"]).astimezone() if st.get("publish_at") else None
-                            if not when or when <= datetime.now().astimezone() + timedelta(minutes=60):
-                                when = youtube.suggest_time("short" if "short" in v["file"] else "long", taken_slots(), cfg,
-                                                            youtube.run_day(r["name"]))
-                            if st.get("state") == "failed":
-                                set_status(r["name"], v["file"], reuploads=int(st.get("reuploads", 0)) + 1,
-                                           last_reupload=time.time())
-                            start_upload(r["name"], v["file"], meta, "schedule", when)
+                                                      float(st.get("quota_wait_until") or 0)):
+                            due.append((st.get("publish_at") or "9999", r, v))
+                due.sort(key=lambda x: datetime.fromisoformat(x[0]).timestamp() if x[0] != "9999" else 1e12)
+                in_flight = sum(v["status"].get("state") == "queued" for r in list_runs() for v in r["videos"])
+                used, cap, _ = upload_budget()
+                room = max(0, cap - used - in_flight)  # "uploading" ones are already in `used`; never send more than YouTube allows: no refused uploads
+                for _, r, v in due[:room]:
+                    st = v["status"]
+                    print(f"{datetime.now():%H:%M} uploading {r['name']}/{v['file']} from the queue")
+                    info = youtube.load_json(OUT / r["name"] / f"{Path(v['file']).stem}_UPLOAD_INFO.json", {})
+                    meta = {"title": st.get("title") or info.get("title", ""),
+                            "description": info.get("description", ""), "tags": info.get("tags", [])}
+                    when = datetime.fromisoformat(st["publish_at"]).astimezone() if st.get("publish_at") else None
+                    if not when or when <= datetime.now().astimezone() + timedelta(minutes=60):
+                        when = youtube.suggest_time("short" if "short" in v["file"] else "long", taken_slots(), cfg,
+                                                    youtube.run_day(r["name"]))
+                    if st.get("state") == "failed":
+                        set_status(r["name"], v["file"], reuploads=int(st.get("reuploads", 0)) + 1,
+                                   last_reupload=time.time())
+                    start_upload(r["name"], v["file"], meta, "schedule", when)  # sets "queued" at once
         except Exception as e:
             print(f"processing watch: {e}")
 
