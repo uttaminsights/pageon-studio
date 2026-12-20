@@ -37,3 +37,4 @@ __pycache__/
 .vscode/
 assets/voice/
 video_ledger.json
+upload_log.json

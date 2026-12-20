@@ -70,14 +70,13 @@ seo:
   extra_tags: ["pageon", "pageon legacy"]
 
 schedule:             # when videos go live (times are YOUR local time, India)
-  # the SAME day the video was made, at prime time. A day is full when all its slots are used
-  # (= 3 Shorts + 1 long a day); then the next day. Any two videos stay at least 1 h apart.
-  short_slots: ["18:30", "20:30", "22:30", "21:30", "23:30"]  # last two = backups when a day is busy
-  long_slots: ["19:30"]
-  # rule (2026-12-17): a day's videos all go out before the next morning's new ones - the evening slots
-  # above first, then these early slots the NEXT morning (India time; = US evening)
-  morning_slots: ["05:30", "07:30"]
-
+  # rule (2026-12-18): one video every 5-6 hours, each at a good hour - never two close together
+  post_slots: ["06:30", "12:30", "18:30", "23:30"]  # 06:30 = US evening, 12:30 India lunch, 18:30 India prime, 23:30 late + Europe
+  long_slots: ["18:30", "12:30"]   # full videos: India prime time first
+  min_gap_hours: 5                 # no two videos closer than this
+  # YouTube lets a channel upload only so many videos a day (it does not say how many; ~10 for newer
+  # channels). Uploads above this wait in a queue and go up BY THEMSELVES when the 24 h window frees up.
+  max_uploads_per_day: 5
 analysis:
   loud_spike_db: 9.0              # lower = finds more moments (but more boring ones)
   death_saturation_ratio: 0.55    # how grey the screen must get to count as a death

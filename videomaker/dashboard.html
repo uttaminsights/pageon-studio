@@ -904,7 +904,7 @@ function copyPin(run,file){ const v=findV(run,file), st=v.status||{};
 const DONE=['scheduled','public','private','manual'];
 function card(run,v){
   const k=run+'/'+v.file, st=v.status||{}, s=st.state||''; v._k=k;
-  const busy=s==='uploading'||s==='queued', done=DONE.includes(s), failed=s==='failed', yc=S.youtube.connected;
+  const busy=s==='uploading'||s==='queued'||s==='waiting', done=DONE.includes(s), failed=s==='failed', yc=S.youtube.connected;
   const sn=v.info.series?`<span class="chip on">#${v.info.series}</span>`:'';
   let state='';
   if(s==='scheduled') state=`<div class="vstate ok">✅ Uploaded · goes live ${fmtLive(st.publish_at)}${st.url?` · <a href="${st.url}" target="_blank">open</a>`:''}</div>`;
@@ -919,6 +919,7 @@ function card(run,v){
         <button class="go" style="margin-left:8px" onclick="reupload('${run}','${v.file}')">↻ Upload again</button></div>`;
     else state+=`<div class="muted small">⏳ YouTube is still processing it (normally a few minutes). Checked every 10 min - if it gets stuck, the Studio uploads it again by itself.</div>`;
   }
+  else if(s==='waiting') state=`<div class="vstate wait">🕒 ${esc(st.error||'In the upload queue')}${st.publish_at?` Goes live ${fmtLive(st.publish_at)}.`:''}</div>`;
   else if(s==='queued') state=`<div class="vstate wait">⏳ Waiting - the other video is uploading first</div>`;
   else if(s==='uploading') state=`<div class="vstate wait">⬆ Uploading ${st.progress||0}% - you can keep using the app</div><div class="bar"><i style="width:${st.progress||0}%"></i></div>`;
   else if(failed) state=`<div class="note bad small" style="margin:6px 0 10px">Upload didn't finish: ${esc(st.error)}</div>`;
