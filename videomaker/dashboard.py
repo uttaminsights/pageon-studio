@@ -14,7 +14,7 @@ import threading
 import time
 import uuid
 import webbrowser
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from flask import Flask, jsonify, request, send_file, send_from_directory
@@ -173,11 +173,29 @@ def upload_cap() -> int:
     return cap
 
 
+_yt_up: dict = {"t": 0.0, "v": []}
+
+
+def _yt_uploads() -> list[float]:
+    """Uploads of the last 24 h as YouTube sees them (cached 5 min; falls back to nothing if offline)."""
+    if time.time() - _yt_up["t"] > 300:
+        try:
+            if youtube.is_connected():
+                _yt_up.update(t=time.time(), v=youtube.recent_upload_times())
+        except Exception as e:
+            _yt_up["t"] = time.time() - 240  # retry in a minute
+            print(f"upload count from YouTube skipped: {e}")
+    return [t for t in _yt_up["v"] if time.time() - t < 86400]
+
+
 def upload_budget() -> tuple[int, int, float]:
     """(uploads in the last 24 h, allowed per 24 h, when the next upload is allowed - epoch).
     YouTube counts a channel's uploads over a rolling 24 h - a re-upload of a stuck video counts too."""
     cap = upload_cap()
     recent = sorted(t for t in youtube.load_json(UPLOAD_LOG, []) if time.time() - t < 86400)
+    yt_t = _yt_uploads()
+    if yt_t:  # YouTube's own list is the truth; add only local tries newer than its last one (still uploading)
+        recent = sorted(yt_t + [t for t in recent if t > max(yt_t)])
     if len(recent) < cap:
         return len(recent), cap, time.time()
     return len(recent), cap, recent[len(recent) - cap] + 86400 + 300
@@ -216,6 +234,31 @@ def _last_episode_before(n: int) -> datetime | None:
             if k and k < n and pa and v["status"].get("state") in ("scheduled", "queued", "uploading", "waiting"):
                 times.append(datetime.fromisoformat(pa))
     return max(times).astimezone() if times else None
+
+
+def audit_series_order() -> int:
+    """Go-live order on YouTube must be #19, #20, #21...: if scheduled videos are out of order (e.g. #19 was
+    uploaded late, after #20 was scheduled) swap their go-live times - the time slots stay, the numbers move.
+    Only videos that are still scheduled (not public yet) and more than 30 min away are touched."""
+    now = datetime.now(timezone.utc)
+    sch = []
+    for n, (vid, priv, pa) in _channel_series().items():
+        if priv != "public" and pa:
+            t = datetime.fromisoformat(pa.replace("Z", "+00:00"))
+            if t > now + timedelta(minutes=30):
+                sch.append((n, vid, t))
+    times = sorted(t for _, _, t in sch)
+    moved = 0
+    for (n, vid, old), new in zip(sorted(sch), times):
+        if abs((old - new).total_seconds()) > 60:
+            youtube.reschedule(vid, new)
+            moved += 1
+            print(f"series order: #{n} now goes live {new.astimezone():%a %d %b %H:%M} (was {old.astimezone():%a %H:%M})")
+            for r in list_runs():
+                for v in r["videos"]:
+                    if v["status"].get("youtube_id") == vid:
+                        set_status(r["name"], v["file"], publish_at=new.astimezone().isoformat())
+    return moved
 
 
 def _hold(run: str, file: str, until: float, why: str) -> None:
@@ -575,10 +618,23 @@ def _watch_once() -> None:
                 due.sort(key=lambda x: (_series_n(x[0]["name"], x[1]["file"]) or 10 ** 6,
                                         datetime.fromisoformat(x[1]["status"]["publish_at"]).timestamp()
                                         if x[1]["status"].get("publish_at") else 1e12))
+                try:
+                    if audit_series_order():
+                        youtube._cache.clear()
+                except Exception as e:
+                    print(f"series order audit skipped: {e}")
                 in_flight = sum(v["status"].get("state") == "queued" for r in list_runs() for v in r["videos"])
                 used, cap, _ = upload_budget()
                 room = max(0, cap - used - in_flight)  # "uploading" ones are already in `used`; never send more than YouTube allows: no refused uploads
                 on_channel = _channel_series()
+                # strict order: while a LOWER episode is still on its way (failed / waiting / uploading) and not on
+                # YouTube yet, no higher episode goes up - no more "#20 is live but #19 is missing"
+                alive = [n for r in list_runs() for v in r["videos"]
+                         if (n := _series_n(r["name"], v["file"])) and n not in on_channel
+                         and v["status"].get("state") in ("failed", "waiting", "queued", "uploading")
+                         and int(v["status"].get("tries", 0)) < 4
+                         and "sign-in" not in (v["status"].get("error") or "").lower()]
+                lowest = min(alive, default=None)
                 for r, v in due:
                     st = v["status"]
                     n = _series_n(r["name"], v["file"])
@@ -594,6 +650,8 @@ def _watch_once() -> None:
                         continue
                     if room <= 0:
                         break
+                    if n and lowest and n > lowest:
+                        continue  # #lowest must go first
                     room -= 1
                     print(f"{datetime.now():%H:%M} uploading {r['name']}/{v['file']} from the queue")
                     info = youtube.load_json(OUT / r["name"] / f"{Path(v['file']).stem}_UPLOAD_INFO.json", {})

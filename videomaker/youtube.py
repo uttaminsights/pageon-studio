@@ -167,6 +167,23 @@ def upload(path: Path, meta: dict, publish_at: datetime | None, thumbnail: Path 
     return vid
 
 
+def recent_upload_times(hours: float = 24) -> list[float]:
+    """Epoch times of the channel's uploads in the last `hours`, straight from YouTube (the uploads playlist
+    records when each video was added = uploaded). This is what YouTube's daily limit really counts, so the
+    local log can never drift from the truth (restarts, manual uploads from the phone, deleted folders)."""
+    yt = _service()
+    pl = yt.channels().list(part="contentDetails", mine=True).execute()["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]
+    items = yt.playlistItems().list(part="snippet", playlistId=pl, maxResults=30).execute().get("items", [])
+    out = []
+    for i in items:
+        at = i["snippet"].get("publishedAt")
+        if at:
+            t = datetime.fromisoformat(at.replace("Z", "+00:00")).timestamp()
+            if time.time() - t < hours * 3600:
+                out.append(t)
+    return sorted(out)
+
+
 def processing(ids: list[str]) -> dict[str, str]:
     """{video_id: 'ready' | 'processing' | 'failed' | 'gone'} straight from YouTube."""
     out: dict[str, str] = {}
