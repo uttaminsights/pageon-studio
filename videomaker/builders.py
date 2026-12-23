@@ -958,11 +958,12 @@ def short_voice(pieces: list[dict], m: dict, cfg: dict, work: Path, fps: int) ->
         return []
     lv = cfg["long_video"]
     said = []
-    if m.get("caption"):
-        wav = tts.speak(m["caption"], work, lv.get("voice", "am_michael"), lv.get("voice_speed", 1.1))
+    spoken = m.get("curiosity") or m.get("caption")  # the voice opens the same loop the text does
+    if spoken:
+        wav = tts.speak(spoken, work, lv.get("voice", "am_michael"), lv.get("voice_speed", 1.1))
         if wav:
             voice_over(pieces, wav, 0.25, fps)
-            said.append(m["caption"])
+            said.append(spoken)
     # the best kill = the slow-mo piece (or the last kill); a short reaction right after it
     t, hit = 0.0, None
     for p in pieces:
@@ -983,6 +984,20 @@ def short_voice(pieces: list[dict], m: dict, cfg: dict, work: Path, fps: int) ->
         voice_over(pieces, wav, hit, fps)
         said.append(line)
     return said
+
+
+def _overlay(pieces: list[dict], texts: list[dict], a: float, b: float) -> None:
+    """Puts texts on screen from second `a` to second `b` of the Short, whichever pieces that spans."""
+    t = 0.0
+    for p in pieces:
+        d = p["dur"]
+        lo, hi = max(a, t), min(b, t + d)
+        if hi > lo:
+            for x in texts:
+                y = dict(x)
+                y["t0"], y["t1"] = (0.0, 9999.0) if b >= 1e5 else (round(lo - t, 3), round(hi - t, 3))
+                p["texts"] = list(p.get("texts") or []) + [y]
+        t += d
 
 
 def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: dict | None = None) -> Path:
@@ -1081,13 +1096,19 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
     clean = bool(m.get("clean"))  # clean round / life: no caption, effects, memes or voice over the play
     if clean:
         m.pop("caption", None)
-    if m.get("caption"):  # the caption opens the Short and goes away after ~3 s, so the gameplay stays clear
-        t = 0.0
+    # the first 2.6 s: an open question (curiosity hook), then the caption; the channel mark all video long
+    from . import hook as hook_mod
+    curious = bool(cfg["shorts"].get("curiosity_hook", True))
+    if curious or m.get("caption"):  # the yellow stats hook gives way to the question / caption
         for p in pieces:
             p["texts"] = [x for x in p.get("texts") or [] if x.get("style") != "hook"]
-            if t < 3.0:
-                p["texts"].append({"text": m["caption"], "style": "caption", "t0": 0.0, "t1": round(3.0 - t, 3)})
-            t += p["dur"]
+    if curious:
+        _overlay(pieces, hook_mod.open_texts(m, seed=str(plan.get("created", ""))), 0.0, hook_mod.OPEN_SECONDS)
+    if m.get("caption"):  # the caption follows the question and goes away after ~2.5 s, so the play stays clear
+        start = hook_mod.OPEN_SECONDS if curious else 0.0
+        _overlay(pieces, [{"text": m["caption"], "style": "caption"}], start, start + (2.6 if start else 3.0))
+    if cfg["shorts"].get("brand_mark", True) and pieces:
+        _overlay(pieces, [hook_mod.brand_mark(cfg.get("channel_name", "Pageon"))], 0.0, 1e6)
     if plan and plan.get("fx") and not clean:  # editing effects chosen on the plan page (speed ramps, replay...)
         from . import style as fxstyle
         did = fxstyle.apply(pieces, plan, m)

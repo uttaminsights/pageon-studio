@@ -252,6 +252,7 @@ def write_short(path, cfg, m, plan: dict | None = None) -> dict:
     data = {"kind": "short", "genre": (plan or {}).get("genre", "funny"), "title": title,
             "title_options": [title] + [t for t in options if t != title], "description": desc,
             "tags": info["tags"], "instagram": instagram_caption(cfg, title, m),
-            "pin_comment": info.get("pin_comment", ""), "series": m.get("series_n")}
+            "pin_comment": info.get("pin_comment", ""), "series": m.get("series_n"),
+            "curiosity": m.get("curiosity"), "curiosity_type": m.get("curiosity_type")}
     path.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
     return data
