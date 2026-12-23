@@ -962,7 +962,7 @@ def short_voice(pieces: list[dict], m: dict, cfg: dict, work: Path, fps: int) ->
     if spoken:
         wav = tts.speak(spoken, work, lv.get("voice", "am_michael"), lv.get("voice_speed", 1.1))
         if wav:
-            voice_over(pieces, wav, 0.25, fps)
+            voice_over(pieces, wav, 0.25 + m.get("_cold", 0.0), fps)
             said.append(spoken)
     # the best kill = the slow-mo piece (or the last kill); a short reaction right after it
     t, hit = 0.0, None
@@ -984,6 +984,28 @@ def short_voice(pieces: list[dict], m: dict, cfg: dict, work: Path, fps: int) ->
         voice_over(pieces, wav, hit, fps)
         said.append(line)
     return said
+
+
+def cold_open(m: dict, pieces: list[dict], seconds: float = 2.4) -> float:
+    """Emotion first: the Short's most iconic movement (its best kill) plays in the FIRST 2-3 SECONDS, real
+    speed with the game's own sound, then a hard cut to the start of the story - which builds to that same
+    kill. No text: the viewer sees the payoff, wants to know how it happened, and stays. Returns the seconds
+    added (0 when there is no usable kill)."""
+    best = (m.get("clips") or [m])[-1]
+    ks = sorted(e["t"] for e in best.get("events", []) if e.get("kind") == "kill") or [best.get("key")]
+    if not ks or ks[-1] is None or not best.get("source"):
+        return 0.0
+    k = ks[-1]
+    a = max(best.get("play_start", 0.0), k - (seconds - 0.9))  # the aim-in, the kill, a beat of reaction
+    b = min(k + 0.9, best.get("play_end", 1e9) - 0.4)  # never into the death screen / killcam
+    if b - a < 1.4:
+        return 0.0
+    teaser = clean_pieces(best, None, None, start=a, end=b)
+    for p in teaser:
+        p["texts"] = []
+    pieces[0]["transition"] = "flash"  # the hard cut from the teaser back to the beginning
+    pieces[0:0] = teaser
+    return round(sum(p["dur"] for p in teaser), 3)
 
 
 def _overlay(pieces: list[dict], texts: list[dict], a: float, b: float) -> None:
@@ -1090,6 +1112,13 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
                 m["length"] = target = round(sum(p["dur"] for p in pieces), 2)
             for p in (first, last):  # the shots moved: recompute when the avatar reacts
                 p["reacts"] = _reacts(m, p["start"], p["start"] + p["dur"], 1.0)
+    m["_cold"] = 0.0
+    if cfg["shorts"].get("cold_open", True) and pieces and m.get("short_kind") != "countdown":
+        m["_cold"] = cold_open(m, pieces, float(cfg["shorts"].get("cold_open_seconds", 2.4)))
+        if m["_cold"]:  # the exact-length cut must not eat the ending
+            total = sum(p["dur"] for p in pieces)
+            m["length"] = target = round((target + m["_cold"]) if target else total, 2)
+            print(f"   cold open: best kill first ({m['_cold']:.1f} s)")
     if m.get("caption") and m.get("caption_tpl"):  # numbers from the finished edit, not the plan
         from . import captions as captions_mod
         m["caption"] = captions_mod.refresh(m) or m["caption"]
@@ -1098,14 +1127,14 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
         m.pop("caption", None)
     # the first 2.6 s: an open question (curiosity hook), then the caption; the channel mark all video long
     from . import hook as hook_mod
-    curious = bool(cfg["shorts"].get("curiosity_hook", True))
+    curious = bool(cfg["shorts"].get("curiosity_hook", False))
     if curious or m.get("caption"):  # the yellow stats hook gives way to the question / caption
         for p in pieces:
             p["texts"] = [x for x in p.get("texts") or [] if x.get("style") != "hook"]
     if curious:
         _overlay(pieces, hook_mod.open_texts(m, seed=str(plan.get("created", ""))), 0.0, hook_mod.OPEN_SECONDS)
     if m.get("caption"):  # the caption follows the question and goes away after ~2.5 s, so the play stays clear
-        start = hook_mod.OPEN_SECONDS if curious else 0.0
+        start = hook_mod.OPEN_SECONDS if curious else m.get("_cold", 0.0)
         _overlay(pieces, [{"text": m["caption"], "style": "caption"}], start, start + (2.6 if start else 3.0))
     if cfg["shorts"].get("brand_mark", True) and pieces:
         _overlay(pieces, [hook_mod.brand_mark(cfg.get("channel_name", "Pageon"))], 0.0, 1e6)
