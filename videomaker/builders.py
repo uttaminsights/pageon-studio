@@ -986,7 +986,7 @@ def short_voice(pieces: list[dict], m: dict, cfg: dict, work: Path, fps: int) ->
     return said
 
 
-def cold_open(m: dict, pieces: list[dict], seconds: float = 2.4) -> float:
+def cold_open(m: dict, pieces: list[dict], seconds: float = 3.6) -> float:
     """Emotion first: the Short's most iconic movement (its best kill) plays in the FIRST 2-3 SECONDS, real
     speed with the game's own sound, then a hard cut to the start of the story - which builds to that same
     kill. No text: the viewer sees the payoff, wants to know how it happened, and stays. Returns the seconds
@@ -996,8 +996,14 @@ def cold_open(m: dict, pieces: list[dict], seconds: float = 2.4) -> float:
     if not ks or ks[-1] is None or not best.get("source"):
         return 0.0
     k = ks[-1]
-    a = max(best.get("play_start", 0.0), k - (seconds - 0.9))  # the aim-in, the kill, a beat of reaction
-    b = min(k + 0.9, best.get("play_end", 1e9) - 0.4)  # never into the death screen / killcam
+    # the FULL kill, not just the shot: the enemy showing up, the aim-in, the shot, the reaction.
+    # Kills of the same fight (each within 2.5 s of the next) are all inside it.
+    first = k
+    for t in reversed(ks[:-1]):
+        if first - t <= 2.5:
+            first = t
+    a = max(best.get("play_start", 0.0), min(first - 1.4, k - seconds), k - 4.6)
+    b = min(k + 1.0, best.get("play_end", 1e9) - 0.4)  # never into the death screen / killcam
     if b - a < 1.4:
         return 0.0
     teaser = clean_pieces(best, None, None, start=a, end=b)
@@ -1114,7 +1120,7 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
                 p["reacts"] = _reacts(m, p["start"], p["start"] + p["dur"], 1.0)
     m["_cold"] = 0.0
     if cfg["shorts"].get("cold_open", True) and pieces and m.get("short_kind") != "countdown":
-        m["_cold"] = cold_open(m, pieces, float(cfg["shorts"].get("cold_open_seconds", 2.4)))
+        m["_cold"] = cold_open(m, pieces, float(cfg["shorts"].get("cold_open_seconds", 3.6)))
         if m["_cold"]:  # the exact-length cut must not eat the ending
             total = sum(p["dur"] for p in pieces)
             m["length"] = target = round((target + m["_cold"]) if target else total, 2)
