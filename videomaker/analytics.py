@@ -59,6 +59,12 @@ def record(run_dir: Path, file: str, vid: str, publish_at: str | None, title: st
             e["format"] = plan.get("long_style") or plan.get("genre")
     except Exception:
         pass
+    try:  # what the first 2.6 s asked the viewer (hook.py), written next to the video at render time
+        info = json.loads((Path(run_dir) / (Path(file).stem + "_UPLOAD_INFO.json")).read_text(encoding="utf-8"))
+        if info.get("curiosity_type"):
+            e.update(curiosity=info.get("curiosity"), curiosity_type=info["curiosity_type"])
+    except Exception:
+        pass
     old = d["videos"].get(vid, {})
     d["videos"][vid] = {**old, **e}
     save(d)
@@ -118,8 +124,32 @@ def refresh(force: bool = False, service=None) -> bool:
             if vid not in seen:
                 d["videos"][vid]["gone"] = True  # deleted on YouTube
     d["checked"] = time.time()
+    try:
+        watch_subs(d, svc)
+    except Exception as e:
+        print(f"subscriber check skipped: {e}")
     save(d)
     return True
+
+
+def watch_subs(d: dict, svc) -> None:
+    """Remembers the subscriber count every refresh. A drop (16 -> 15) is written to d['sub_alert'] with the
+    Short that went live just before it, so you can see what people did not like instead of guessing."""
+    st = svc.channels().list(part="statistics", mine=True).execute()["items"][0]["statistics"]
+    n = int(st.get("subscriberCount", 0))
+    hist = d.setdefault("subs", [])
+    now = time.time()
+    if hist and n < hist[-1][1]:
+        recent = sorted(((v.get("publish_at") or "", vid, v.get("title", "")) for vid, v in d["videos"].items()
+                         if v.get("publish_at") and v["publish_at"] <= datetime.now(timezone.utc).isoformat()),
+                        reverse=True)[:1]
+        d["sub_alert"] = {"t": now, "from": hist[-1][1], "to": n,
+                          "after": recent[0][2] if recent else "", "after_id": recent[0][1] if recent else ""}
+    elif hist and n > hist[-1][1]:
+        d.pop("sub_alert", None)  # recovered
+    if not hist or hist[-1][1] != n:
+        hist.append([now, n])
+    d["subs"] = hist[-200:]
 
 
 def _when(v: dict) -> datetime | None:
@@ -167,6 +197,35 @@ def format_scores(d: dict | None = None) -> dict[str, dict]:
     return out
 
 
+def hook_scores(d: dict | None = None) -> dict[str, dict]:
+    """Same scoring as format_scores, grouped by the kind of opening question (count / wait / guess...)."""
+    d = d or load()
+    shorts = [v for v in _live_shorts(d) if v.get("curiosity_type")]
+    out: dict[str, dict] = {}
+    for v in shorts:
+        o = out.setdefault(v["curiosity_type"], {"n": 0, "views": 0})
+        o["n"] += 1
+        o["views"] += v["views"]
+    for o in out.values():
+        o["avg_views"] = round(o["views"] / o["n"])
+    return out
+
+
+def identity(d: dict | None = None) -> dict:
+    """The channel's identity content: the Short format that earns the most views for its effort.
+    Needs 2+ Shorts older than 2 days in a format, and a clear lead over the channel average. The Studio then
+    makes this format first in every batch and keeps it recognisable (same series, hook, mark)."""
+    sc = format_scores(d)
+    ranked = sorted(((f, o) for f, o in sc.items() if o["n"] >= 2), key=lambda x: -x[1]["score"])
+    if not ranked or ranked[0][1]["score"] <= ranked[0][1]["mean"] + 0.1:
+        return {"format": None, "name": "", "note": "Not enough proof yet: keep testing formats.", "ranked": []}
+    f, o = ranked[0]
+    return {"format": f, "name": FORMAT_NAMES.get(f, f), "avg_views": o["avg_views"], "n": o["n"],
+            "note": f"{FORMAT_NAMES.get(f, f)} is your identity: avg {o['avg_views']} views over {o['n']} Shorts.",
+            "ranked": [{"format": a, "name": FORMAT_NAMES.get(a, a), "avg_views": b["avg_views"], "n": b["n"]}
+                       for a, b in ranked]}
+
+
 def boost(formats: list[str]) -> list[str]:
     """The proven winner (2+ Shorts, clearly above the channel average) goes first; nothing else moves."""
     sc = format_scores()
@@ -179,7 +238,7 @@ def boost(formats: list[str]) -> list[str]:
 FORMAT_NAMES = {"streak": "Most kills without dying", "multikill": "Triple + double kills", "moment": "One fight, no cuts",
                 "fastest": "Fastest kills", "longshot": "Long shots", "countdown": "Top 5 countdown",
                 "egocheck": "Ego check", "montage": "Mixed montage", "round": "S&D round", "nade": "Nade wipes",
-                "clutch": "Clutch moments", "revenge": "Revenge tour", "clutch1v": "1vX clutch"}
+                "clutch": "Clutch moments", "revenge": "Revenge tour", "clutch1v": "1vX clutch", "fullround": "One full round, no cuts"}
 
 
 def report() -> dict:
@@ -207,6 +266,7 @@ def report() -> dict:
         tip = "No Shorts went live in the last 7 days. Two a day is the plan."
     else:
         tip = "Views are close together this week: keep posting, the app keeps testing formats."
-    return {"checked": d.get("checked", 0), "week": week, "shorts": shorts,
+    return {"identity": identity(d), "hooks": hook_scores(d), "subs": (d.get("subs") or [])[-30:],
+            "sub_alert": d.get("sub_alert"), "checked": d.get("checked", 0), "week": week, "shorts": shorts,
             "best": shorts[0] if shorts else None, "worst": shorts[-1] if len(shorts) > 1 else None,
             "total_views": sum(x["views"] for x in week), "board": board, "tip": tip}
