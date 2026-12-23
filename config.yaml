@@ -25,7 +25,10 @@ shorts:
   round_style: clean  # clean = like Sisco / Ganyth: one unbroken round / life, ends on VICTORY / DEFEAT, no
                       #         slow-mo, replay, memes or voice.  fx = memes + kill flash + replay + counter
   count: 3            # how many Shorts per run
-  curiosity_hook: true  # first 2.6 s = an open question ("Wait for kill #7"); the Short's end answers it
+  cold_open: true     # the first 2.4 s = the best kill of the Short (real speed, game sound), then the story from the
+                      #   start builds to it. No text: the viewer sees the payoff first and stays to see how it happened
+  cold_open_seconds: 2.4
+  curiosity_hook: false # optional text question in the first 2.6 s (off: emotion, not text)
   brand_mark: true    # small channel name in the corner of every Short (same look = a brand, not a clip dump)
   voice: true         # Pageon says the caption + one reaction (natural offline voice, see long_video.voice)
   min_seconds: 15
