@@ -328,7 +328,7 @@ def _main(argv=None) -> int:
     long_style = None
     if genre == "montage" and want_long and not brief_mod.parse_sections(a.brief or ""):
         options = long_style_options(mode, pool, analyses, cfg["long_video"].get("story", True))
-        long_style = asked_long or var.order("long_style", options)[0]  # least recently used = fresh
+        long_style = asked_long or "beat"  # the sniper beat montage; the other styles when you ask for them
         if long_style in ("story", "rounds"):
             # the long video as a match-by-match story (like big CODM creators), not a highlight reel
             print("   building the match story (finding each match's VICTORY / DEFEAT screen)...")

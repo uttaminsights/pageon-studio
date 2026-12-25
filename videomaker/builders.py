@@ -8,6 +8,7 @@ Genres:
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -537,6 +538,48 @@ def section_pieces(plan: dict, r, beat: float, add, gun: str, captions: bool, tr
             story_pieces({**plan, "matches": sec.get("matches", [])}, r, beat, heroes, add, gun)
 
 
+def render_beat(plan: dict, cfg: dict, out_dir: Path, work: Path, r: Renderer) -> Path | None:
+    """The sniper beat montage: only shots, each one on a beat of the song (beatmontage.py)."""
+    from . import beatmontage
+    items = plan["moments"]
+    use_music = cfg["music"]["enabled"]
+    built = beatmontage.build(items, cfg, plan.get("music") if use_music else None, r.work, r.c.fps)
+    if not built:
+        return None
+    print(f" Rendering sniper beat montage: {len(built['shots'])} shots, {built['bpm']:.1f} BPM, "
+          f"drop at {built['drop']:.1f} s, {len(built['pieces'])} pieces")
+    parts = r.render_all(built["pieces"], "long")
+    loud = {**cfg["music"], "volume": cfg["long_video"].get("beat_music_volume", 0.7)}  # here the song leads
+    r.cfg = {**cfg, "music": loud}
+    out = r.assemble(parts, out_dir / "long_video.mp4", built["music"], "montage")
+    r.cfg = cfg
+    (out_dir / "beat_shots.json").write_text(json.dumps({k: built[k] for k in ("bpm", "drop", "shots")}),
+                                             encoding="utf-8")
+    seo.write_long(out_dir / "long_video_UPLOAD_INFO.json", cfg, items, [], plan)
+    _long_extras(plan, cfg, out_dir, r, max(items, key=lambda m: m["score"]))
+    return out
+
+
+def _long_extras(plan: dict, cfg: dict, out_dir: Path, r: Renderer, best: dict | None) -> None:
+    """The long video's thumbnails."""
+    if best:
+        try:  # pro thumbnails from the best moment (Thumbnail Studio), old simple ones as a fallback
+            if not thumbstudio.auto_for_video(best["source"], best["key"], best["label"], plan, out_dir, r.work):
+                raise RuntimeError("no frames")
+        except Exception as e:
+            print(f"   studio thumbnails failed ({e}) - using simple ones")
+            try:
+                thumbnail.make_thumbnails(best["source"], best["key"], best["label"], out_dir, r.work,
+                                          Path(cfg["assets_folder"]), Path(cfg["memes_folder"]),
+                                          words=thumbnail.words_for(plan), order=plan.get("thumb_order"))
+            except Exception as e2:  # a thumbnail problem must never lose the finished video
+                print(f"   thumbnail failed: {e2}")
+        try:  # your own screenshot of the gun in assets/guns/ -> the 'mythic showcase' thumbnail goes first
+            showcase_thumbnails(plan, cfg, out_dir)
+        except Exception as e:
+            print(f"   gun showcase thumbnail failed: {e}")
+
+
 def render_long(plan: dict, cfg: dict, out_dir: Path, work: Path) -> Path:
     genre, style = plan.get("genre", "funny"), plan.get("style", {})
     canvas = Canvas("long", cfg, style)
@@ -549,6 +592,12 @@ def render_long(plan: dict, cfg: dict, out_dir: Path, work: Path) -> Path:
     captions = cfg["speech"].get("captions", True) and genre in ("funny", "highlights")
     overlay = _gun_overlay(r, gun) if genre == "gunsmith" else []
     beat = 60.0 / plan.get("bpm", 110)
+
+    if plan.get("long_style") == "beat" and not plan.get("sections"):
+        out = render_beat(plan, cfg, out_dir, work, r)
+        if out:
+            return out
+        print("   not enough kills for a beat montage - making the normal kill montage")
 
     pieces: list[dict] = []
     chapters: list[tuple[float, str]] = []
@@ -684,22 +733,7 @@ def render_long(plan: dict, cfg: dict, out_dir: Path, work: Path) -> Path:
         clean.append((t, name))
     seo.write_long(out_dir / "long_video_UPLOAD_INFO.json", cfg, items, [f"{fmt_ts(t)} {n}" for t, n in clean],
                    plan)
-    if best:
-        try:  # pro thumbnails from the best moment (Thumbnail Studio), old simple ones as a fallback
-            if not thumbstudio.auto_for_video(best["source"], best["key"], best["label"], plan, out_dir, r.work):
-                raise RuntimeError("no frames")
-        except Exception as e:
-            print(f"   studio thumbnails failed ({e}) - using simple ones")
-            try:
-                thumbnail.make_thumbnails(best["source"], best["key"], best["label"], out_dir, r.work,
-                                          Path(cfg["assets_folder"]), Path(cfg["memes_folder"]),
-                                          words=thumbnail.words_for(plan), order=plan.get("thumb_order"))
-            except Exception as e2:  # a thumbnail problem must never lose the finished video
-                print(f"   thumbnail failed: {e2}")
-        try:  # your own screenshot of the gun in assets/guns/ -> the 'mythic showcase' thumbnail goes first
-            showcase_thumbnails(plan, cfg, out_dir)
-        except Exception as e:
-            print(f"   gun showcase thumbnail failed: {e}")
+    _long_extras(plan, cfg, out_dir, r, best)
     return out
 
 

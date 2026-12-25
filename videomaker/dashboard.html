@@ -509,9 +509,9 @@ const SHORT_KINDS=[['auto','App picks (a style you haven\'t posted lately)'],['s
   ['longshot','Long shots / headshots only'],['fastest','Fastest kills'],['countdown','Top 5 kills countdown'],['moment','One fight, no cuts'],
   ['nade','Nade / molotov wipes'],['clutch','Clutch moments (saves, their best player)'],['revenge','Revenge tour'],
   ['montage','Mixed kill montage'],['clutch1v','1v2 / 1v3 clutch (S&D, team dead)'],['round','Best S&D round (most kills)'],['egocheck','Ego check (shows the death!)']];
-const CTL_DEF={genre:'montage',shorts:3,lengths:[30,45,60],styles:[],long:true,minutes:8,no_deaths:true};
-let C=Object.assign({},CTL_DEF,JSON.parse(localStorage.getItem('pageon_ctl')||'{}'));
-function saveCtl(){ localStorage.setItem('pageon_ctl',JSON.stringify(C)); renderCtl(); }
+const CTL_DEF={genre:'montage',shorts:3,lengths:[20,30],styles:[],long:true,minutes:8,no_deaths:true};
+let C=Object.assign({},CTL_DEF,JSON.parse(localStorage.getItem('pageon_ctl2')||'{}'));
+function saveCtl(){ localStorage.setItem('pageon_ctl2',JSON.stringify(C)); renderCtl(); }
 function seg(vals,cur,fn){ return `<span class="seg">${vals.map(([v,l])=>`<span class="${(Array.isArray(cur)?cur.includes(v):cur===v)?'on':''}" onclick="${fn}(${JSON.stringify(v).replace(/"/g,"'")})">${l}</span>`).join('')}</span>`; }
 function setC(k,v){ C[k]=v; saveCtl(); }
 function togLen(v){ C.lengths=C.lengths.includes(v)?C.lengths.filter(x=>x!==v):[...C.lengths,v].sort((a,b)=>a-b); if(!C.lengths.length) C.lengths=[v]; saveCtl(); }
@@ -521,7 +521,7 @@ function renderCtl(){
   $('ctl').innerHTML=`
   <div class="line"><b>Video type</b><div>${seg([['montage','🔥 Kill montage'],['highlights','🎯 Highlights'],['funny','😂 Funny'],['gunsmith','🔫 Loadout']],C.genre,"setC.bind(null,'genre')")}</div></div>
   <div class="line"><b>Shorts</b><div>${seg([[0,'None'],[1,'1'],[2,'2'],[3,'3'],[4,'4'],[5,'5'],[6,'6']],n,"setC.bind(null,'shorts')")}</div></div>
-  <div class="line ${n?'':'off'}"><b>Short length</b><div>${seg([[30,'30 s'],[45,'45 s'],[60,'60 s']],C.lengths,'togLen')}
+  <div class="line ${n?'':'off'}"><b>Short length</b><div>${seg([[15,'15 s'],[20,'20 s'],[30,'30 s'],[45,'45 s']],C.lengths,'togLen')}
     <div class="muted small" style="margin-top:4px">Pick one or more. Each Short gets the longest length its kills can fill - never padded with walking or deaths (if there isn't enough action, it ends early).</div></div></div>
   ${n&&C.genre==='montage'?`<div class="line"><b>Each Short's style</b><div class="stack" style="gap:6px">${sty}</div></div>`:''}
   <div class="line"><b>Full video</b><div class="row">${seg([[true,'✅ Make it'],[false,'❌ No full video']],C.long,"setC.bind(null,'long')")}
@@ -716,7 +716,7 @@ async function setFx(k,on){ const b={fx:{}}; b.fx[k]=on; await api('/api/plan/'+
 const KIND_NAMES={streak:'most kills, no death',round:'best S&D round',multikill:'triple + double kills',moment:'one moment, full screen',
   fastest:'fastest kills',longshot:'long shots / headshots',countdown:'top kills countdown',egocheck:'ego check',montage:'kill mix',
   nade:'nade / molotov wipes',clutch:'clutch moments',revenge:'revenge tour'};
-const LONG_NAMES={story:'Match by match',rounds:'Round by round',lives:'Kills-without-dying runs',countdown:'Top kills countdown',montage:'Kill montage'};
+const LONG_NAMES={story:'Match by match',rounds:'Round by round',lives:'Kills-without-dying runs',countdown:'Top kills countdown',montage:'Kill montage',beat:'Sniper beat montage'};
 function refHtml(P){ const r=P.reference; if(!r) return '';
   return `<div class="note ok" style="margin-top:14px"><h3>🔗 MADE LIKE THE LINKED VIDEO</h3>
     <div class="small" style="margin-top:4px">${r.title?`<b>${esc(r.title)}</b>${r.channel?' · '+esc(r.channel):''} · ${r.short?'Short':'long video'}`:esc(r.url)}</div>

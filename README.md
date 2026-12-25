@@ -17,6 +17,13 @@ Runs 100% on your own Windows PC: no paid AI, no subscriptions, no cloud server.
 
 <p align="center"><img src="docs/images/home.png" alt="Pageon Studio home screen" width="90%"></p>
 
+## 🆕 25 Dec 2026
+
+- **Sniper beat montage** (the new default full video) - every shot lands on a beat of the song, no filler, up to
+  3.5 min. Put no-copyright tracks in `assets/music/` (YouTube Studio → Audio Library), or the app makes its own.
+- **Shorts from what got views** - 15 / 20 / 30 s, 3 a day; S&D recordings give one-round Shorts only, taken from
+  the game's real rounds.
+
 ## 🆕 What's new in Pageon Studio 2.0 (15 Dec 2026)
 
 - **Moment brain** - every fight gets a kind: 💥 nade / molotov wipe (heard by its explosion sound), 🔥 rampage
