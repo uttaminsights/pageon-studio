@@ -32,7 +32,7 @@ LONG_TEMPLATES = {
                 "CODM Montage | {mhook}",
                 "{mhook} | Call of Duty Mobile Montage{season}",
                 "Best Kills in COD Mobile{season} (Montage)",
-                "CODM Montage But Every Kill Is On Beat 🎵"],
+                "CODM Sniper Montage{season} - {mhook} 🎯"],
     "highlights": ["COD Mobile Ranked Highlights{season} - {rhook}",
                    "CODM Ranked Gameplay | {rhook}",
                    "Call of Duty Mobile Multiplayer Highlights ({rhook})",
@@ -165,8 +165,11 @@ def short(cfg: dict, m: dict, plan: dict | None = None) -> dict:
 
 def write_long(path, cfg, moments, chapters_lines: list[str], plan: dict | None = None) -> dict:
     info = long_video(cfg, moments, plan)
+    if (plan or {}).get("long_style") == "beat":  # only this style may promise the beat
+        info["titles"] = ["Every Shot On Beat 🎯 CODM Sniper Montage", "CODM Sniper Montage | Shots On Beat 🎵",
+                          "Sniper Shots On The Beat | Call of Duty Mobile 🎯"] + info["titles"]
     channel = cfg.get("channel_name", "")
-    desc = [info["description_top"], "", "⏱ Chapters:"] + chapters_lines + [
+    desc = [info["description_top"], ""] + (["⏱ Chapters:"] + chapters_lines if chapters_lines else []) + [
         "", f"🔔 Subscribe to {channel} for COD Mobile funny moments, montages and gunsmith builds!", "",
         " ".join(info["hashtags"])]
     data = {"kind": "long", "genre": (plan or {}).get("genre", "funny"), "title": info["titles"][0],

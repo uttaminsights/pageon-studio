@@ -6,6 +6,9 @@ video_title: "COD MOBILE HIGHLIGHTS" # big text on the intro card
 my_channels: ["pageonlegacy", "Pageon"]  # your YouTube handle/name: links from other channels get a copyright warning
 
 long_video:           # one long video every 3-4 days (Shorts are the main focus)
+  # "Sniper beat montage" (the default) is as long as the sniper kills fill, at most 3.5 min:
+  # every shot on a beat, no filler. min/max_minutes are only used by the other long styles.
+  beat_music_volume: 0.7  # in the beat montage the song leads; your tracks: assets/music/
   min_minutes: 8
   max_minutes: 10
   min_match_kills: 11  # only matches where you got MORE than 10 kills go in the long video
@@ -25,6 +28,7 @@ shorts:
   round_style: clean  # clean = like Sisco / Ganyth: one unbroken round / life, ends on VICTORY / DEFEAT, no
                       #         slow-mo, replay, memes or voice.  fx = memes + kill flash + replay + counter
   count: 3            # how many Shorts per run
+  lengths: [15, 20, 30]  # views (2026-12-25): over 45 s median 140, 45 s or less median 439
   cold_open: true     # the first ~3.6 s = the FULL best kill of the Short (enemy appears, aim, shot, reaction) (real speed, game sound), then the story from the
                       #   start builds to it. No text: the viewer sees the payoff first and stays to see how it happened
   cold_open_seconds: 3.6
@@ -75,8 +79,8 @@ seo:
   extra_tags: ["pageon", "pageon legacy"]
 
 schedule:             # when videos go live (times are YOUR local time, India)
-  # rule (2026-12-20): 5 Shorts a day, one every ~4-4.5 h, each at a good hour
-  post_slots: ["06:30", "11:00", "15:00", "19:00", "23:00"]  # 06:30 US evening, 11:00 India morning, 15:00 afternoon, 19:00 India prime, 23:00 late + Europe
+  # rule (2026-12-25): 3 good Shorts a day instead of 5 with weak fillers (review the views on 2027-01-01)
+  post_slots: ["11:00", "19:00", "23:00"]  # India morning, India prime, late + Europe
   long_slots: ["19:00", "15:00"]   # full videos: India prime time first (that day's Short moves to the next slot)
   min_gap_hours: 4                 # no two videos closer than this
   # YouTube's real limit for this channel: it refused the 10th upload in 24 h (2026-12-18, after 9 went through).

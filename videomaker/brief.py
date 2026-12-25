@@ -264,7 +264,8 @@ LONG_STYLE_WORDS = [
     ("story", r"match by match|full match|every match|each match"),
     ("countdown", r"\btop ?\d+|countdown"),
     ("lives", r"without (?:dying|death|dieing|die)|streaks?|one life|lives"),
-    ("montage", r"beat montage|fast montage|montage"),
+    ("beat", r"beat montage|on (the )?beat|beat sync"),
+    ("montage", r"fast montage|montage"),
 ]
 
 

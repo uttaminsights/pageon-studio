@@ -506,8 +506,8 @@ def _single(base: dict, start: float, end: float, key: float, kind: str, events:
 def pick_round_short(pool, cfg, durations, used, ctx) -> dict | None:
     """S&D: the round (= one life) with the most kills. 5 kills = an ACE."""
     snd = (ctx or {}).get("snd") or {}
-    if snd:  # only footage from the S&D recordings
-        pool = [m for m in pool if m["source"] in snd]
+    if snd:  # S&D: a "round" Short comes from the HUD's real rounds, never from fights glued across rounds
+        return pick_fullround_short(pool, cfg, durations, used, ctx)
     s = pick_streak_short(_free(pool, used), cfg, durations)
     if s:
         s["short_kind"] = "round"
@@ -787,7 +787,8 @@ SHORT_FORMATS = {  # name shown in the app, picker
 AUTO_FORMATS = {
     "mp": ["streak", "multikill", "clutch", "moment", "fastest", "longshot", "revenge", "countdown", "montage"],
     # (ego check shows your death: only when you ask for it. Nade wipes jump the queue when there are any.)
-    "snd": ["clutch1v", "fullround", "round", "longshot", "clutch", "moment", "multikill", "fastest", "countdown", "montage"],
+    # S&D: only one-round Shorts (the channel's best type, 2026-12-25 views); fewer Shorts rather than filler
+    "snd": ["clutch1v", "fullround"],
     # a day with MP AND S&D recordings: the S&D clutch / round first, then the MP formats
     "mixed": ["clutch1v", "fullround", "streak", "round", "multikill", "longshot", "fastest", "clutch", "moment", "countdown",
               "montage"],
@@ -811,7 +812,7 @@ def pick_kill_shorts(pool: list[dict], cfg: dict, durations: dict[str, float], w
         auto = analytics.boost(auto)
     except Exception:
         pass
-    if "nade" not in asked and sum(1 for m in pool if m.get("type") == "nade") >= 1:
+    if mode != "snd" and "nade" not in asked and sum(1 for m in pool if m.get("type") == "nade") >= 1:
         auto = ["nade"] + [f for f in auto if f != "nade"]  # a nade wipe is rare: always worth its Short
     if len(asked) < count:  # an exceptional streak is never left out
         big = max((sum(c["signals"].get("kill", 0) for c in cs) for cs in _lives(pool, durations).values()),
@@ -821,7 +822,7 @@ def pick_kill_shorts(pool: list[dict], cfg: dict, durations: dict[str, float], w
             auto.remove(head)
             auto.insert(0, head)
     out: list[dict] = []
-    for f in asked + auto + ["montage"] * count:
+    for f in asked + (auto * count if mode == "snd" else auto + ["montage"] * count):
         if len(out) >= count:
             break
         used = [c for s in out for c in (s.get("clips") or [s])]
@@ -927,6 +928,7 @@ LONG_STYLES = {
     "lives": "Kills-without-dying runs",
     "countdown": "Top kills countdown",
     "montage": "Kill montage (best kill last)",
+    "beat": "Sniper beat montage (every shot on the beat)",
 }
 
 
@@ -973,7 +975,7 @@ def long_style_options(mode: str, pool: list[dict], analyses: list[dict], story_
         out.append("lives")
     if len(pool) >= 10:
         out.append("countdown")
-    return out + ["montage"]
+    return out + ["montage", "beat"]
 
 
 def keep_big_matches(matches: list[dict], cfg: dict) -> list[dict]:
