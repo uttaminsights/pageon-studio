@@ -29,7 +29,8 @@ long_video:           # one long video every 3-4 days (Shorts are the main focus
 shorts:
   round_style: clean  # clean = like Sisco / Ganyth: one unbroken round / life, ends on VICTORY / DEFEAT, no
                       #         slow-mo, replay, memes or voice.  fx = memes + kill flash + replay + counter
-  count: 3            # how many Shorts per run
+  song_count: 2       # plus this many song Shorts: every shot on a hit of a song from assets/songs/
+  count: 2            # how many Shorts per run
   lengths: [15, 20, 30]  # views (2026-12-25): over 45 s median 140, 45 s or less median 439
   cold_open: true     # the first ~3.6 s = the FULL best kill of the Short (enemy appears, aim, shot, reaction) (real speed, game sound), then the story from the
                       #   start builds to it. No text: the viewer sees the payoff first and stays to see how it happened

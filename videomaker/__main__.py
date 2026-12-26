@@ -507,6 +507,12 @@ def render_plan(run_dir: Path, cfg: dict, only: str | None = None, t0: float | N
         for i, m in enumerate(shorts, 1):
             print(f"   [short {i}/{len(shorts)}]")
             made.append(render_short(m, i, cfg, run_dir, work, plan))
+        if opts.get("genre") == "montage":  # Shorts with every shot on a song's hit
+            from . import songshort
+            try:
+                made += songshort.render_all(plan, cfg, run_dir, work)
+            except Exception as e:  # never lose the other videos over these
+                print(f"   song Shorts failed: {str(e)[:600]}")
     if only in (None, "long") and opts.get("long", True) and cfg["long_video"]["enabled"] and long_moments:
         print("   [full video]")
         made.append(render_long(dict(plan, moments=long_moments), cfg, run_dir, work))
