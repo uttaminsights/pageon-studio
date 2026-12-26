@@ -41,6 +41,7 @@ shorts:
   voice: true         # Pageon says the caption + one reaction (natural offline voice, see long_video.voice)
   min_seconds: 15
   max_seconds: 55
+  lengths: [30, 45, 50]   # longest gameplay in a Short; with the intro it stays under 60 s (longer ones got few views)
   mode: split         # split = gameplay big at bottom + hook text on top (like popular CODM shorts)
                       # blur = small gameplay in middle,  crop = fill the whole phone screen
   top: auto           # what fills the top 35% of a split Short:

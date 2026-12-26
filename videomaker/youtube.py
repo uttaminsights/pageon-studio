@@ -140,7 +140,7 @@ def _summary(videos: list[dict]) -> dict:
 
 
 def upload(path: Path, meta: dict, publish_at: datetime | None, thumbnail: Path | None,
-           on_progress=lambda pct: None) -> str:
+           on_progress=lambda pct: None, on_thumb_error=lambda: None) -> str:
     """Uploads as PRIVATE. With publish_at, YouTube itself makes it public at that time."""
     from googleapiclient.http import MediaFileUpload
     yt = _service()
@@ -163,6 +163,7 @@ def upload(path: Path, meta: dict, publish_at: datetime | None, thumbnail: Path 
             yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(thumbnail))).execute()
         except Exception as e:
             print(f"thumbnail not set: {e}")
+            on_thumb_error()  # the Studio tries again later
     _cache.clear()
     return vid
 
