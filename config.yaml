@@ -9,6 +9,8 @@ long_video:           # one long video every 3-4 days (Shorts are the main focus
   # "Sniper beat montage" (the default) is as long as the sniper kills fill, at most 3.5 min:
   # every shot on a beat, no filler. min/max_minutes are only used by the other long styles.
   beat_music_volume: 0.7  # in the beat montage the song leads; your tracks: assets/music/
+  signature: true         # true = "Through the Scope" look on the beat montage: scope openings, ink hit frames,
+  signature_color: "#FF4D00"  # kill counter. Your colour: keep the same one in every video
   min_minutes: 8
   max_minutes: 10
   min_match_kills: 11  # only matches where you got MORE than 10 kills go in the long video
