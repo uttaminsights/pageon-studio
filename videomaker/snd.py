@@ -317,9 +317,11 @@ def kill_rounds(an: dict) -> list[dict]:
             continue
         # your life: until you start spectating / your team bar is empty after your last kill
         j, end_i = int(ks[-1] * fps), int(b * fps) - 1
-        while j < end_i and not hud[j][4] and (hud[j][1] or hud[j][2]):
+        def dead(j):  # your whole team gone for 1 s while theirs is still there: that includes you
+            return all(h[1] == 0 and h[2] > 0 for h in hud[j:j + int(fps) + 1])
+        while j < end_i and not hud[j][4] and (hud[j][1] or hud[j][2]) and not dead(j):
             j += 1
-        survived = j >= end_i or not hud[j][4]
+        survived = j >= end_i or not (hud[j][4] or dead(j))
         out.append({"start": round(a, 2), "end": round(b, 2), "life_end": round(j / fps, 2),
                     "survived": survived, "won": None, "kills": [round(k, 2) for k in ks]})
     return out

@@ -346,6 +346,10 @@ def _do_upload_now(run: str, file: str, meta: dict, mode: str, publish_at: datet
             print(f"ledger not updated: {e}")
     except Exception as e:
         print(f"upload failed {run}/{file}: {e}")
+        if vid:  # it IS on YouTube (a later step failed): never send it a second time
+            set_status(run, file, state="private", youtube_id=vid, progress=100, uploaded_at=time.time(),
+                       url=f"https://youtu.be/{vid}", error=f"Uploaded, but not finished: {_friendly(e)}")
+            return
         extra = {}
         low = str(e).lower()
         if "uploadlimitexceeded" in low or "upload limit" in low or "daily upload limit" in low:
@@ -369,9 +373,17 @@ def _do_upload_now(run: str, file: str, meta: dict, mode: str, publish_at: datet
         set_status(run, file, state="failed", error=_friendly(e), **extra)
 
 
-def start_upload(run: str, file: str, meta: dict, mode: str, publish_at: datetime | None):
-    set_status(run, file, state="queued", publish_at=publish_at.isoformat() if publish_at else None)
+_claim = threading.Lock()
+
+
+def start_upload(run: str, file: str, meta: dict, mode: str, publish_at: datetime | None) -> bool:
+    with _claim:  # a double click must never send the same video twice
+        if get_status(run).get(file, {}).get("state") in ("queued", "uploading"):
+            return False
+        set_status(run, file, state="queued", mode=mode,
+                   publish_at=publish_at.isoformat() if publish_at else None)
     threading.Thread(target=_do_upload, args=(run, file, meta, mode, publish_at), daemon=True).start()
+    return True
 
 
 def auto_upload_run(run: str):
@@ -386,8 +398,10 @@ def auto_upload_run(run: str):
         if r["name"] != run:
             continue
         for v in r["videos"]:
-            if v["status"].get("state"):
+            if get_status(run).get(v["file"], {}).get("state"):  # read again: you may have tapped it meanwhile
                 continue
+            if not (v["info"].get("song") or {"free": True})["free"]:
+                continue  # a popular song: never uploaded without your tap
             when = youtube.suggest_time(v["kind"], taken, cfg, youtube.run_day(run))
             taken.append((when, v["kind"]))
             _do_upload(run, v["file"], v["info"], "schedule", when)  # one at a time: kinder to quota
@@ -592,7 +606,7 @@ def _watch_once() -> None:
                         st = get_status(run).get(v["file"], {})
                         # a good upload starts processing within minutes: Shorts are "stuck" after 1 h, long after 2 h
                         limit = (6 if v["file"].startswith("short") else 8) * 3600  # a re-upload costs a daily upload: be patient
-                        stuck = st.get("yt") in ("failed", "gone") or (
+                        stuck = st.get("yt") == "failed" or (
                             st.get("yt") == "processing" and time.time() - float(st.get("uploaded_at") or time.time()) > limit)
                         if stuck and int(st.get("reuploads", 0)) < 4 and not _upload_lock.locked() \
                                 and upload_budget()[2] <= time.time() \
@@ -658,6 +672,12 @@ def _watch_once() -> None:
                     meta = {"title": st.get("title") or info.get("title", ""),
                             "description": info.get("description", ""), "tags": info.get("tags", [])}
                     when = datetime.fromisoformat(st["publish_at"]).astimezone() if st.get("publish_at") else None
+                    if st.get("mode") in ("private", "public"):  # as you asked: never turned into a schedule
+                        if st.get("state") == "failed":
+                            set_status(r["name"], v["file"], reuploads=int(st.get("reuploads", 0)) + 1,
+                                       last_reupload=time.time())
+                        start_upload(r["name"], v["file"], meta, st["mode"], None)
+                        continue
                     after = _last_episode_before(n) if n else None  # never before a lower number's post time
                     if not when or when <= datetime.now().astimezone() + timedelta(minutes=60) \
                             or (after and when <= after):
@@ -692,16 +712,19 @@ def reupload(run: str, file: str) -> str | None:
     info = youtube.load_json(d / f"{Path(b['file']).stem}_UPLOAD_INFO.json", {})
     meta = {"title": st.get("title") or info.get("title", ""), "description": info.get("description", ""),
             "tags": info.get("tags", [])}
+    mode = st.get("mode", "schedule")
     when = datetime.fromisoformat(st["publish_at"]).astimezone() if st.get("publish_at") else None
     if when and when <= datetime.now().astimezone() + timedelta(minutes=30):
         when = None
     # upload the new copy FIRST; the stuck one is deleted only after the new one is safely up
     set_status(d.name, b["file"], replaces=vid, youtube_id=None, url=None, yt=None, state=None,
                reuploads=int(st.get("reuploads", 0)) + 1, last_reupload=time.time())
-    if not when:
+    if mode != "schedule":
+        when = None
+    elif not when:
         when = youtube.suggest_time("short" if "short" in b["file"] else "long", taken_slots(), cfg,
                                     youtube.run_day(d.name))
-    start_upload(d.name, b["file"], meta, "schedule", when)
+    start_upload(d.name, b["file"], meta, mode, when)
     return None
 
 
@@ -1281,7 +1304,11 @@ def api_upload():
         kind = "short" if "short" in b["file"] else "long"  # no time given: the next best free slot
         when = youtube.suggest_time(kind, taken_slots(), cfg, youtube.run_day(b["run"]))
     _safe_run(b["run"])
-    start_upload(b["run"], b["file"], meta, mode, when)
+    state = get_status(b["run"]).get(b["file"], {}).get("state")
+    if state in ("queued", "uploading", "scheduled", "public", "private"):
+        return jsonify({"error": "This video is already uploaded or on its way."}), 409
+    if not start_upload(b["run"], b["file"], meta, mode, when):
+        return jsonify({"error": "This video is already uploading."}), 409
     return jsonify({"ok": True})
 
 
@@ -1317,13 +1344,17 @@ def api_delete():
     if JOB.get("running") and JOB.get("run") == d.name:
         return jsonify({"error": "This folder is still being made. Stop it first."}), 409
     work = (Path(cfg["work_folder"]) / d.name).resolve()
+    busy = [f for f, s in get_status(d.name).items() if s.get("state") in ("queued", "uploading")
+            and (not b.get("file") or f == Path(b["file"]).name)]
+    if busy:
+        return jsonify({"error": "Uploading right now: " + ", ".join(busy) + ". Wait until it is done."}), 409
     try:
         if b.get("file"):
             f = d / Path(b["file"]).name
             if f.suffix.lower() != ".mp4" or not f.exists():
                 return jsonify({"error": "no such video"}), 400
             f.unlink()
-            extras = [d / f"{f.stem}_UPLOAD_INFO.json", *d.glob(f"{f.stem}_thumb*.jpg")]
+            extras = [d / f"{f.stem}_UPLOAD_INFO.json", d / f"{f.stem}_nosong.mov", *d.glob(f"{f.stem}_thumb*.jpg")]
             if f.stem.startswith("long"):  # the long video's thumbnail choices
                 extras += list(d.glob("thumbnail*.jpg"))
             for extra in extras:
@@ -1414,10 +1445,16 @@ def api_run_finish():
         return jsonify({"error": "YouTube is still processing " + ", ".join(waiting) +
                                  ". Keep the files until it's done (Finish appears by itself)."}), 400
     freed = 0
+    keep = set()  # recordings another folder still has videos to make from
+    for other in OUT.iterdir():
+        if other.is_dir() and other != d:
+            pl = youtube.load_json(other / "plan.json", {})
+            if pl and not pl.get("rendered") and not pl.get("dismissed"):
+                keep.update(pl.get("sources", []))
     try:
         for src in youtube.load_json(d / "plan.json", {}).get("sources", []):
             f = Path(src)
-            if f.is_file() and f.suffix.lower() in VIDEO_EXT:
+            if src not in keep and f.is_file() and f.suffix.lower() in VIDEO_EXT:
                 freed += f.stat().st_size
                 f.unlink()
                 for a in (WORK / "analysis").glob(f"{f.stem}_*.json"):

@@ -183,6 +183,11 @@ def montage_pieces(m: dict, beat: float, transition: str, overlay=None, first_te
          "sfx": [{"path": sfx, "t": 0.5, "vol": 0.9}] if sfx else []},
         {"kind": "clip", "src": src, "start": k + slow_post, "dur": post, "texts": ov},
     ]
+    lim = max(k + 0.3, m.get("play_end", 1e9) - 0.4)  # died right after this kill: stop before the death screen
+    for p in pieces:
+        sp = p.get("speed", 1.0)
+        if p["start"] + p["dur"] * sp > lim:
+            p["dur"] = max(0.0, (lim - p["start"]) / sp)
     for p in pieces:
         sp = p.get("speed", 1.0)
         p["reacts"] = _reacts(m, p["start"], p["start"] + p["dur"] * sp, sp)

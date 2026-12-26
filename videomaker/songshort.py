@@ -1,7 +1,9 @@
 """Song-accent Shorts: every gunshot + headshot boom lands on one sharp hit of a song.
 
-Songs live in assets/songs/ (not in git): the audio files and songs.json {name: file, title, beat0, beat},
-where beat0 = the first hit used and beat = seconds between hits. Songs take turns, the least used first.
+Songs live in assets/songs/ (not in git). Just drop an audio file there (assets/songs/free/ for copyright-safe
+ones such as NCS or the YouTube Audio Library): its hits are found by itself and kept in songs.json
+{name: file, title, free, credit, beat0, beat}. A song marked free is uploaded with one tap; for any other
+song you also get a copy without it, to add the song inside the YouTube app (that is the safe way).
 The exact shot frame is read off the screen (the red hit marker); a kill without a clear marker, or one
 seen while spectating a teammate, is left out.
 """
@@ -89,6 +91,90 @@ def _boom(songs: Path, shots: list[dict]) -> Path | None:
     return path if path.exists() else None
 
 
+AUDIO = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
+
+
+def fit_song(path: Path) -> tuple[float, float]:
+    """(first hit, seconds between hits): the loud part of the song whose hits are the clearest."""
+    x = beatmontage._pcm(path)
+    sr = beatmontage.SR
+    best = None
+    end = len(x) / sr - 24
+    for a in np.arange(min(10.0, max(0.0, end)), max(end, 0.0) + 0.1, 6.0):
+        seg = x[int(a * sr): int((a + 22) * sr)]
+        beat, first = beatmontage.beat_grid(seg)
+        on = beatmontage._onsets(seg)
+
+        def strength(n: int) -> float:
+            c = int((first + n * beat) * 100)
+            return float(on[max(0, c - 3): c + 4].max(initial=0))
+
+        total = int((len(seg) / sr - first) / beat) - 1
+        score = float(np.median([strength(n) for n in range(total)]) / (on.mean() + 1e-9)) * float(np.sqrt((seg ** 2).mean()))
+        if best is None or score > best[0]:
+            off = max(range(4), key=lambda o: np.mean([strength(o + h) for h in HITS if o + h < total] or [0]))
+            best = (score, float(a + first + off * beat), float(beat))
+    return round(best[1], 3), round(best[2], 4)
+
+
+def library(songs: Path) -> dict:
+    """songs.json, brought up to date with the audio files in the folder."""
+    index = songs / "songs.json"
+    lib = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {}
+    listed = {s["file"] for s in lib.values()}
+    changed = False
+    for p in sorted([*songs.glob("*"), *songs.glob("free/*")]):
+        rel = p.relative_to(songs).as_posix()
+        if p.suffix.lower() in AUDIO and p.stem != "headshot_boom" and rel not in listed:
+            lib[p.stem] = {"file": rel, "title": p.stem.replace("_", " ").title(), "free": rel.startswith("free/")}
+            changed = True
+    lib = {n: s for n, s in lib.items() if (songs / s["file"]).exists()}
+    for name, s in lib.items():
+        if not s.get("beat"):
+            print(f"   finding the hits of \"{s['title']}\"")
+            try:
+                s["beat0"], s["beat"] = fit_song(songs / s["file"])
+                changed = True
+            except Exception as e:
+                print(f"   {name}: can't read this song ({e})")
+    if changed:
+        songs.mkdir(parents=True, exist_ok=True)
+        index.write_text(json.dumps(lib, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {n: s for n, s in lib.items() if s.get("beat")}
+
+
+def pick_songs(lib: dict, used: dict, groups: list[list[dict]], which: str) -> list[str]:
+    """One song per Short. which: mix = a copyright-safe song first, then a popular one; free / popular = only those.
+    The least used first; among equals a faster song for clips full of quick kills, a calmer one otherwise."""
+    taken: list[str] = []
+    for v, group in enumerate(groups):
+        want_free = which == "free" or (which == "mix" and v % 2 == 0)
+        pool = [n for n in lib if bool(lib[n].get("free")) == want_free] or list(lib)
+        quick = sum(1 for a in group for b in group if a is not b and a["src"] == b["src"]
+                    and abs(a["video"] - b["video"]) < 4) / 2 >= 3
+        rest = [n for n in pool if n not in taken] or pool
+        taken.append(min(rest, key=lambda n: (used.get(n, 0), lib[n]["beat"] if quick else -lib[n]["beat"])))
+    return taken
+
+
+BURSTS = [3, 4, 5, 8, 9, 10, 11]  # the positions in HITS that come one right after another
+
+
+def arrange(group: list[dict]) -> list[dict]:
+    """Kills from the same fight go into the quick bursts; a real headshot (else the best kill) comes last."""
+    finale = next((s for s in group if s["headshot"]), max(group, key=lambda s: s["score"]))
+    rest = [s for s in group if s is not finale]
+    def close(s):
+        return any(o is not s and o["src"] == s["src"] and abs(o["video"] - s["video"]) < 4 for o in rest)
+    quick = sorted((s for s in rest if close(s)), key=lambda s: (s["src"], s["video"]))
+    calm = sorted((s for s in rest if not close(s)), key=lambda s: -s["score"])
+    out = []
+    for i in range(len(rest)):
+        first, other = (quick, calm) if i in BURSTS else (calm, quick)
+        out.append((first or other).pop(0))
+    return out + [finale]
+
+
 def make_one(shots: list[dict], song: dict, songs: Path, cfg: dict, out: Path, work: Path) -> float:
     """One Short from these shots (last = the finale). Returns its length in seconds."""
     work.mkdir(parents=True, exist_ok=True)
@@ -149,35 +235,49 @@ def make_one(shots: list[dict], song: dict, songs: Path, cfg: dict, out: Path, w
 
     boom = _boom(songs, shots)
     near = "+".join(f"between(t,{t - 0.02:.3f},{t + 0.22:.3f})" for t in T)
-    args = ["-i", work / "video.mkv", "-i", work / "game.wav",
-            "-ss", f"{song['beat0']:.3f}", "-t", f"{total:.3f}", "-i", songs / song["file"]]
-    fg = [f"[1:a]volume='if(gt({near},0),1.0,0.35)':eval=frame[g]",
-          f"[2:a]aresample=48000,volume='if(gt({near},0),0.45,0.85)':eval=frame,"
-          f"afade=t=out:st={total - 0.8:.2f}:d=0.8[m]"]
-    mix = ["[g]", "[m]"]
-    if boom:
-        args += ["-i", boom]
-        fg.append(f"[3:a]asplit={len(T)}" + "".join(f"[b{i}]" for i in range(len(T))))
-        fg += [f"[b{i}]adelay={int(t * 1000)}:all=1,volume=1.6[d{i}]" for i, t in enumerate(T)]
-        mix += [f"[d{i}]" for i in range(len(T))]
-    fg.append(f"{''.join(mix)}amix=inputs={len(mix)}:duration=first:normalize=0,"
-              f"loudnorm=I={cfg['loudness_lufs']}:TP=-1.5:LRA=11,aresample=48000[a]")
-    ff.run(args + ["-filter_complex", ";".join(fg), "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac",
-                   "-b:a", "192k", "-t", f"{total:.3f}", "-movflags", "+faststart", out.resolve()])
+    outputs = [(out, True)]
+    if not song.get("free"):  # also without the song: add it inside the YouTube app
+        outputs.append((out.with_name(f"{out.stem}_nosong.mov"), False))
+    for target, with_song in outputs:
+        args = ["-i", work / "video.mkv", "-i", work / "game.wav"]
+        fg = [f"[1:a]volume='if(gt({near},0),1.0,0.35)':eval=frame[g]"]
+        mix, n_in = ["[g]"], 2
+        if with_song:
+            args += ["-ss", f"{song['beat0']:.3f}", "-t", f"{total:.3f}", "-i", songs / song["file"]]
+            fg.append(f"[{n_in}:a]aresample=48000,volume='if(gt({near},0),0.45,0.85)':eval=frame,"
+                      f"afade=t=out:st={total - 0.8:.2f}:d=0.8[m]")
+            mix.append("[m]")
+            n_in += 1
+        if boom:
+            args += ["-i", boom]
+            fg.append(f"[{n_in}:a]asplit={len(T)}" + "".join(f"[b{i}]" for i in range(len(T))))
+            fg += [f"[b{i}]adelay={int(t * 1000)}:all=1,volume=1.6[d{i}]" for i, t in enumerate(T)]
+            mix += [f"[d{i}]" for i in range(len(T))]
+        fg.append(f"{''.join(mix)}amix=inputs={len(mix)}:duration=first:normalize=0,"
+                  f"loudnorm=I={cfg['loudness_lufs']}:TP=-1.5:LRA=11,aresample=48000[a]")
+        part = target.with_name(target.name + ".part")  # a stopped run never leaves a half file in the list
+        ff.run(args + ["-filter_complex", ";".join(fg), "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac",
+                       "-b:a", "192k", "-t", f"{total:.3f}", "-movflags", "+faststart",
+                       "-f", "mov" if target.suffix == ".mov" else "mp4", part.resolve()])
+        part.replace(target)
     return total
 
 
 def upload_info(n: int, song: dict) -> dict:
+    free = bool(song.get("free"))
     title = f"{n} Shots On The Beat 🎯 | {song['title']} #codm #shorts"
+    credit = f"\n\n{song['credit']}" if song.get("credit") else ""
+    start = f"{int(song.get('beat0', 0)) // 60}:{int(round(song.get('beat0', 0))) % 60:02d}"
     return {"kind": "short", "genre": "montage", "title": title,
             "title_options": [title, f"Every Shot Hits The Beat 🔥 | {song['title']} #codm #shorts",
                               f"LW3 Tundra x {song['title']} 🎯 #codm #shorts"],
-            "description": f"Every shot on the beat 🎯 {song['title']}\n\nWhich shot hit the hardest? 👇\n\n"
-                           "#codm #codmobile #shorts #callofdutymobile #beatsync #sniper",
+            "description": f"Every shot on the beat 🎯 {song['title']}\n\nWhich shot hit the hardest? 👇{credit}\n\n"
+                           "#codm #codmobile #shorts #callofdutymobile #beatsync #sniper" + (" #ncs" if credit else ""),
             "tags": ["codm", "cod mobile", "codm shorts", "call of duty mobile", "beat sync", "codm beat sync",
                      "codm montage", "sniper montage", "lw3 tundra", song["title"].lower()],
-            "instagram": f"Every shot on the beat 🎯 {song['title']}\n\n#codm #codmobile #beatsync #sniper #reels",
-            "pin_comment": "Which shot hit the hardest? 👇"}
+            "instagram": f"Every shot on the beat 🎯 {song['title']}{credit}\n\n#codm #codmobile #beatsync #sniper #reels",
+            "pin_comment": "Which shot hit the hardest? 👇",
+            "song": {"title": song["title"], "free": free, "start": start}}
 
 
 def render_all(plan: dict, cfg: dict, run_dir: Path, work: Path) -> list[Path]:
@@ -186,9 +286,9 @@ def render_all(plan: dict, cfg: dict, run_dir: Path, work: Path) -> list[Path]:
     songs = Path(cfg["assets_folder"]) / "songs"
     if want <= 0:
         return []
-    library = json.loads((songs / "songs.json").read_text(encoding="utf-8")) if (songs / "songs.json").exists() else {}
-    if not library:
-        print("   no song Shorts: put songs in assets/songs/ (see videomaker/songshort.py)")
+    lib = library(songs)
+    if not lib:
+        print("   no song Shorts: put songs in assets/songs/ (copyright-safe ones in assets/songs/free/)")
         return []
     shots = find_shots(plan.get("pool") or plan.get("moments", []))
     want = min(want, len(shots) // FEWEST)
@@ -197,21 +297,17 @@ def render_all(plan: dict, cfg: dict, run_dir: Path, work: Path) -> list[Path]:
         return []
     used_file = songs / "used.json"
     used = json.loads(used_file.read_text(encoding="utf-8")) if used_file.exists() else {}
-    names = sorted(library, key=lambda n: used.get(n, 0))
     size = min(len(HITS), len(shots) // want)
+    groups = [shots[:want * size][v::want] for v in range(want)]  # strong kills shared out evenly
+    names = pick_songs(lib, used, groups, cfg["shorts"].get("songs", "mix"))
     made = []
     first = 1 + max([int(p.stem.split("_")[1]) for p in run_dir.glob("short_*.mp4")], default=0)
-    for v in range(want):
-        group = shots[:want * size][v::want]                       # strong kills shared out evenly
-        group = group[1:] + group[:1]                              # the best one is the finale
-        head = next((s for s in group if s["headshot"]), None)
-        if head:  # a real headshot is the finale
-            group = [s for s in group if s is not head] + [head]
-        name = names[v % len(names)]
-        song = library[name]
+    for v, (group, name) in enumerate(zip(groups, names)):
+        song = lib[name]
         out = run_dir / f"short_{first + v}.mp4"
-        print(f"   [song short {v + 1}/{want}] {len(group)} shots on \"{song['title']}\"")
-        total = make_one(group, song, songs, cfg, out, work / f"song_{v + 1}")
+        print(f"   [song short {v + 1}/{want}] {len(group)} shots on \"{song['title']}\""
+              + (" (copyright-safe)" if song.get("free") else " (add the song in the YouTube app)"))
+        total = make_one(arrange(group), song, songs, cfg, out, work / f"song_{v + 1}")
         info = upload_info(len(group), song)
         (run_dir / f"{out.stem}_UPLOAD_INFO.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
         ff.run(["-ss", f"{total - 1.5:.2f}", "-i", out, "-frames:v", "1", "-q:v", "3", run_dir / f"{out.stem}_thumb.jpg"])
