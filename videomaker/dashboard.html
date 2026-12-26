@@ -509,7 +509,7 @@ const SHORT_KINDS=[['auto','App picks (a style you haven\'t posted lately)'],['s
   ['longshot','Long shots / headshots only'],['fastest','Fastest kills'],['countdown','Top 5 kills countdown'],['moment','One fight, no cuts'],
   ['nade','Nade / molotov wipes'],['clutch','Clutch moments (saves, their best player)'],['revenge','Revenge tour'],
   ['montage','Mixed kill montage'],['clutch1v','1v2 / 1v3 clutch (S&D, team dead)'],['round','Best S&D round (most kills)'],['egocheck','Ego check (shows the death!)']];
-const CTL_DEF={genre:'montage',shorts:3,lengths:[20,30],styles:[],long:true,minutes:8,no_deaths:true};
+const CTL_DEF={genre:'montage',shorts:2,lengths:[20,30],styles:[],long:true,minutes:8,no_deaths:true};
 let C=Object.assign({},CTL_DEF,JSON.parse(localStorage.getItem('pageon_ctl2')||'{}'));
 function saveCtl(){ localStorage.setItem('pageon_ctl2',JSON.stringify(C)); renderCtl(); }
 function seg(vals,cur,fn){ return `<span class="seg">${vals.map(([v,l])=>`<span class="${(Array.isArray(cur)?cur.includes(v):cur===v)?'on':''}" onclick="${fn}(${JSON.stringify(v).replace(/"/g,"'")})">${l}</span>`).join('')}</span>`; }
