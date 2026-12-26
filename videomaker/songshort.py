@@ -310,7 +310,22 @@ def render_all(plan: dict, cfg: dict, run_dir: Path, work: Path) -> list[Path]:
         total = make_one(arrange(group), song, songs, cfg, out, work / f"song_{v + 1}")
         info = upload_info(len(group), song)
         (run_dir / f"{out.stem}_UPLOAD_INFO.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
-        ff.run(["-ss", f"{total - 1.5:.2f}", "-i", out, "-frames:v", "1", "-q:v", "3", run_dir / f"{out.stem}_thumb.jpg"])
+        try:  # the same designed thumbnails as your other Shorts, from the finale kill
+            from . import shortthumb
+            from PIL import Image
+            last = arrange(group)[-1]
+            aim = work / "aim.png"  # the enemy in your crosshair, a moment before the shot
+            bars = ff.content_crop(last["src"])
+            ff.run(["-ss", f"{max(0.0, last['video'] - 0.25):.3f}", "-i", last["src"],
+                    *(["-vf", bars] if bars else []), "-frames:v", "1", aim])
+            shortthumb.make_short_thumbnails(last["src"], last["video"], run_dir, out.stem, work / "sthumb",
+                                             Path(cfg["assets_folder"]), kills=len(group),
+                                             medals=["headshot"] if last["headshot"] else [],
+                                             frame_override=Image.open(aim).convert("RGB"))
+        except Exception as e:  # never lose the finished Short over its picture
+            print(f"   song short thumbnail failed ({e}) - using a frame")
+            ff.run(["-ss", f"{total - 1.5:.2f}", "-i", out, "-frames:v", "1", "-q:v", "3",
+                    run_dir / f"{out.stem}_thumb.jpg"])
         used[name] = used.get(name, 0) + 1
         made.append(out)
     used_file.write_text(json.dumps(used), encoding="utf-8")

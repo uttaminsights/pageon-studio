@@ -274,6 +274,26 @@ def _hold(run: str, file: str, until: float, why: str) -> None:
                error=f"{why} It uploads BY ITSELF after {at} - nothing to do.")
 
 
+def _set_thumb(run: str, file: str, vid: str, path: Path) -> None:
+    """Put the thumbnail on YouTube; if YouTube refuses (too many at once, internet), the watcher tries again."""
+    try:
+        youtube.set_thumbnail(vid, path)
+        set_status(run, file, thumb_retry=None)
+    except Exception as e:
+        print(f"thumbnail not set ({run}/{file}): {e}")
+        tries = int(get_status(run).get(file, {}).get("thumb_tries", 0)) + 1
+        set_status(run, file, thumb_retry=path.name, thumb_tries=tries)
+
+
+def _retry_thumbs() -> None:
+    for r in list_runs():
+        for v in r["videos"]:
+            st = v["status"]
+            name = st.get("thumb_retry")
+            if name and st.get("youtube_id") and int(st.get("thumb_tries", 0)) < 12 and (OUT / r["name"] / name).exists():
+                _set_thumb(r["name"], v["file"], st["youtube_id"], OUT / r["name"] / name)
+
+
 def _do_upload(run: str, file: str, meta: dict, mode: str, publish_at: datetime | None):
     with _upload_lock:
         used, cap, free_at = upload_budget()
@@ -299,7 +319,8 @@ def _do_upload_now(run: str, file: str, meta: dict, mode: str, publish_at: datet
         _log_upload()  # YouTube counts the attempt even if it fails half-way
         try:
             vid = youtube.upload(d / file, meta, publish_at if mode == "schedule" else None, thumb,
-                                 on_progress=lambda p: set_status(run, file, progress=p))
+                                 on_progress=lambda p: set_status(run, file, progress=p),
+                                 on_thumb_error=lambda: set_status(run, file, thumb_retry=thumb.name, thumb_tries=1))
         except Exception as e_up:
             # an error at the very end can hide a finished upload: ask YouTube before calling it failed
             print(f"upload error ({type(e_up).__name__}): {str(e_up)[:300]}")
@@ -309,10 +330,7 @@ def _do_upload_now(run: str, file: str, meta: dict, mode: str, publish_at: datet
                 raise
             print(f"upload reported an error but YouTube has the whole video ({vid}) - finishing it")
             if thumb and thumb.exists():
-                try:
-                    youtube.set_thumbnail(vid, thumb)
-                except Exception as e2:
-                    print(f"thumbnail not set: {e2}")
+                _set_thumb(run, file, vid, thumb)
         try:  # file it in the matching playlist (more binge-watching = more watch time)
             info = youtube.load_json(d / f"{Path(file).stem}_UPLOAD_INFO.json", {})
             youtube.add_to_playlist(vid, "shorts" if "short" in file else info.get("genre", "funny"))
@@ -321,11 +339,8 @@ def _do_upload_now(run: str, file: str, meta: dict, mode: str, publish_at: datet
         # a thumbnail picked WHILE the video was uploading: send that one to YouTube now
         final = get_status(run).get(file, {}).get("thumb")
         if final and (d / final).exists() and (d / final) != thumb:
-            try:
-                youtube.set_thumbnail(vid, d / final)
-                print(f"thumbnail changed during upload -> set {final}")
-            except Exception as e3:
-                print(f"thumbnail not set: {e3}")
+            print(f"thumbnail changed during upload -> set {final}")
+            _set_thumb(run, file, vid, d / final)
         state = "scheduled" if mode == "schedule" else "private"
         if mode == "public":
             youtube.set_public(vid)
@@ -404,6 +419,10 @@ def auto_upload_run(run: str):
                 continue  # a popular song: never uploaded without your tap
             when = youtube.suggest_time(v["kind"], taken, cfg, youtube.run_day(run))
             taken.append((when, v["kind"]))
+            with _claim:  # claim it first, so your own tap can't send it a second time while it waits
+                if get_status(run).get(v["file"], {}).get("state"):
+                    continue
+                set_status(run, v["file"], state="queued", mode="schedule", publish_at=when.isoformat())
             _do_upload(run, v["file"], v["info"], "schedule", when)  # one at a time: kinder to quota
 
 
@@ -579,6 +598,11 @@ def _watch_processing() -> None:
     stuck videos are uploaded again by themselves."""
     while True:
         _watch_once()
+        try:
+            if youtube.is_connected():
+                _retry_thumbs()
+        except Exception as e:
+            print(f"thumbnail retry: {e}")
         time.sleep(600)
 
 
