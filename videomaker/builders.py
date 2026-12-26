@@ -548,6 +548,11 @@ def render_beat(plan: dict, cfg: dict, out_dir: Path, work: Path, r: Renderer) -
         return None
     print(f" Rendering sniper beat montage: {len(built['shots'])} shots, {built['bpm']:.1f} BPM, "
           f"drop at {built['drop']:.1f} s, {len(built['pieces'])} pieces")
+    lv = cfg["long_video"]
+    if lv.get("signature"):  # your own look (signature.py), no avatar
+        from . import signature
+        signature.dress(built["pieces"], r.work, lv.get("signature_color", "#FF4D00"))
+        r.c.avatar = {}
     parts = r.render_all(built["pieces"], "long")
     loud = {**cfg["music"], "volume": cfg["long_video"].get("beat_music_volume", 0.7)}  # here the song leads
     r.cfg = {**cfg, "music": loud}

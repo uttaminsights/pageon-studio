@@ -286,6 +286,10 @@ class Renderer:
             gp.append(f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={rw}x{rh}:fps={fps}")
         if p.get("shake"):
             gp.append(f"crop={rw - 16}:{rh - 16}:x='8+6*sin(n*1.9)':y='8+6*cos(n*2.3)',scale={rw}:{rh}")  # light shake
+        if p.get("grade"):
+            gp.append(p["grade"])
+        if p.get("hit"):
+            gp.append(p["hit"])
         if p.get("desat"):
             gp.append("hue=s=0.25,eq=contrast=1.15")
         if p.get("impact"):  # every kill lands with a hit: a bright flash + a quick colour split (0.1 s)
@@ -331,6 +335,11 @@ class Renderer:
             big = p.get("avatar_big")  # channel intro: you, big on the left, talking to the viewer
             n_in, v = self._avatar_layers(p, dur, args, fg, n_in, v, "v2a", center=False,
                                           height=int(H * (0.88 if big else 0.42)))
+        if p.get("iris") and not inner:  # signature look: the scope snaps open over the new fight
+            args += ["-framerate", fps, "-i", p["iris"]]
+            fg.append(f"[{n_in}:v]format=rgba,scale={W}:{H}[iris];[{v}][iris]overlay=eof_action=pass[vi]")
+            v = "vi"
+            n_in += 1
         img = p.get("image")
         if img:
             ip = Path(img["path"])
