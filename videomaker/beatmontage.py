@@ -219,7 +219,7 @@ def pieces(plan: list[dict], beat: float, first: float, drop: int, fps: int) -> 
     for n, p in enumerate(plan):
         src, ks = p["src"], p["shots"]
         lead = (frame(p["hits"][0]) - frame(p["from"])) / fps
-        add(src, ks[0] - lead, ks[0], frame(p["from"]), frame(p["hits"][0]),
+        add(src, min(max(ks[0] - lead, p["lo"]), ks[0] - 0.3), ks[0], frame(p["from"]), frame(p["hits"][0]),
             transition="flash" if n else None)
         for i, k in enumerate(ks):
             shots.append(frame(p["hits"][i]) / fps)

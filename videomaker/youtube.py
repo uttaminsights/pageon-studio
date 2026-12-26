@@ -194,7 +194,9 @@ def processing(ids: list[str]) -> dict[str, str]:
         for v in r.get("items", []):
             seen.add(v["id"])
             st, pr = v.get("status", {}), v.get("processingDetails", {}).get("processingStatus")
-            if st.get("uploadStatus") in ("failed", "rejected", "deleted") or pr in ("failed", "terminated"):
+            if st.get("uploadStatus") in ("rejected", "deleted"):  # YouTube's or your decision: never re-sent
+                out[v["id"]] = "rejected"
+            elif st.get("uploadStatus") == "failed" or pr in ("failed", "terminated"):
                 out[v["id"]] = "failed"
             elif st.get("uploadStatus") == "processed" or pr == "succeeded":
                 out[v["id"]] = "ready"

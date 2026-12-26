@@ -629,8 +629,10 @@ class Renderer:
             fg = f"[0:a]loudnorm=I={lufs}:TP=-1.5:LRA=11,aresample=48000[a]"
         out.parent.mkdir(parents=True, exist_ok=True)
         args += ["-filter_complex", fg, "-map", "0:v", "-map", "[a]", "-t", f"{dur:.3f}",
-                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(out.resolve())]
+                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-f", "mp4",
+                 str(out.resolve()) + ".part"]  # a stopped run never leaves a half video in the list
         ff.run(args, cwd=self.work)
+        Path(str(out.resolve()) + ".part").replace(out)
         return out
 
 

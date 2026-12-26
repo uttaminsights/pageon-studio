@@ -58,13 +58,18 @@ def cached_analysis(clip: Path, cfg: dict, work: Path) -> dict:
     key += "_speech" if cfg["speech"]["enabled"] else ""
     cache = work / "analysis" / (re.sub(r"[^\w.-]", "_", key) + ".json")
     if cache.exists():
-        print(f" - {clip.name}: using saved analysis")
-        data = json.loads(cache.read_text(encoding="utf-8"))
-        data["source"] = str(clip)  # always this run's full path (renders run from another folder)
-        return data
+        try:
+            data = json.loads(cache.read_text(encoding="utf-8"))
+            print(f" - {clip.name}: using saved analysis")
+            data["source"] = str(clip)  # always this run's full path (renders run from another folder)
+            return data
+        except ValueError:  # stopped while it was being written: analyse again
+            pass
     data = analyze_clip(clip, cfg)
     cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    part = cache.with_suffix(".part")
+    part.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    part.replace(cache)
     return data
 
 
@@ -502,20 +507,30 @@ def render_plan(run_dir: Path, cfg: dict, only: str | None = None, t0: float | N
         for mt in plan["matches"]:
             mt["segments"] = [sg for sg in mt["segments"] if (sg["source"], sg["start"]) in on]
     print(f"\n[3/3] Editing -> {run_dir}")
-    made = []
+    made, failed = [], []
+
+    def attempt(what: str, job):  # one broken video never costs you the others
+        try:
+            got = job()
+            made.extend(got if isinstance(got, list) else [got])
+        except Exception as e:
+            failed.append(what)
+            print(f"   {what} failed: {str(e)[:600]}")
+
     if only in (None, "shorts"):
         for i, m in enumerate(shorts, 1):
             print(f"   [short {i}/{len(shorts)}]")
-            made.append(render_short(m, i, cfg, run_dir, work, plan))
-        if opts.get("genre") == "montage":  # Shorts with every shot on a song's hit
+            attempt(f"short {i}", lambda: render_short(m, i, cfg, run_dir, work, plan))
+        if opts.get("genre") == "montage" and opts.get("shorts") != 0:  # Shorts with every shot on a song's hit
             from . import songshort
-            try:
-                made += songshort.render_all(plan, cfg, run_dir, work)
-            except Exception as e:  # never lose the other videos over these
-                print(f"   song Shorts failed: {str(e)[:600]}")
+            attempt("song Shorts", lambda: songshort.render_all(plan, cfg, run_dir, work))
     if only in (None, "long") and opts.get("long", True) and cfg["long_video"]["enabled"] and long_moments:
         print("   [full video]")
-        made.append(render_long(dict(plan, moments=long_moments), cfg, run_dir, work))
+        attempt("full video", lambda: render_long(dict(plan, moments=long_moments), cfg, run_dir, work))
+    if failed and not made:
+        raise RuntimeError("no video could be made: " + ", ".join(failed))
+    if failed:
+        print(f"\nCOULD NOT MAKE: {', '.join(failed)} (the others are fine)")
     st = run_dir / "plan.json"
     plan["rendered"] = datetime.now().isoformat(timespec="seconds")
     st.write_text(json.dumps(plan, indent=1), encoding="utf-8")

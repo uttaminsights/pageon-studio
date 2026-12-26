@@ -886,6 +886,8 @@ function ed(k,f,v){ (edits[k]||={})[f]=v; }
 function val(k,f,d){ return edits[k]?.[f]??d; }
 function findV(run,file){ return S.runs.find(r=>r.name===run).videos.find(v=>v.file===file); }
 function upload(run,file,mode,quiet){ const k=run+'/'+file,v=findV(run,file);
+  const song=v.info.song;
+  if(song&&!song.free&&!confirm('"'+song.title+'" is a popular song inside this video. YouTube may claim or block it, and a removal can give a strike.\n\nSafer: upload the _nosong file in the YouTube app and add the song there.\n\nUpload this one anyway?')) return;
   if(mode==='public'&&!confirm('Upload and make it PUBLIC right now?')) return;
   post('/api/upload',{run,file,mode,title:val(k,'title',v.info.title),description:val(k,'desc',v.info.description),
     tags:val(k,'tags',(v.info.tags||[]).join(', ')),publish_at:mode==='schedule'?val(k,'when',v.suggested):null,
@@ -914,8 +916,8 @@ function card(run,v){
   if(st.youtube_id&&['scheduled','private','public'].includes(s)){
     const hrs=st.uploaded_at?(Date.now()/1000-st.uploaded_at)/3600:0;
     if(st.yt==='ready') state+=`<div class="muted small">✅ Ready on YouTube (processed)</div>`;
-    else if(st.yt==='failed'||st.yt==='gone'||(st.yt==='processing'&&hrs>(v.kind==='short'?1:2)))
-      state+=`<div class="note bad small" style="margin:4px 0 8px">⚠ ${st.yt==='gone'?'This video is no longer on YouTube.':st.yt==='failed'?'YouTube could not process this video.':'YouTube has not started processing it after '+(hrs<2?Math.round(hrs*60)+' min':Math.floor(hrs)+' hours')+'. The Studio uploads a new copy by itself.'}
+    else if(st.yt==='rejected'||st.yt==='failed'||st.yt==='gone'||(st.yt==='processing'&&hrs>(v.kind==='short'?1:2)))
+      state+=`<div class="note bad small" style="margin:4px 0 8px">⚠ ${st.yt==='rejected'?'YouTube rejected or removed this video. Check YouTube Studio before uploading it again.':st.yt==='gone'?'This video is no longer on YouTube.':st.yt==='failed'?'YouTube could not process this video.':'YouTube has not started processing it after '+(hrs<2?Math.round(hrs*60)+' min':Math.floor(hrs)+' hours')+'. The Studio uploads a new copy by itself.'}
         <button class="go" style="margin-left:8px" onclick="reupload('${run}','${v.file}')">↻ Upload again</button></div>`;
     else state+=`<div class="muted small">⏳ YouTube is still processing it (normally a few minutes). Checked every 10 min - if it gets stuck, the Studio uploads it again by itself.</div>`;
   }
@@ -931,6 +933,8 @@ function card(run,v){
   return `<div class="card"><div class="row"><span class="badge ${v.kind}">${v.kind==='long'?'Full video':'Short'}</span>${sn}
     <span class="spacer"></span><span class="muted small">${esc(v.file)}</span></div>
     ${state}
+    ${v.info.song?(v.info.song.free?`<div class="muted small">🎵 ${esc(v.info.song.title)} · copyright-safe, one tap</div>`
+      :`<div class="note warn small">🎵 <b>${esc(v.info.song.title)}</b> is a popular song. Safest: in the YouTube app upload <a href="/media/${run}/${v.file.replace('.mp4','_nosong.mov')}" download>the no-song file</a>, then Add sound from ${v.info.song.start}.</div>`):''}
     <video controls preload="metadata" ${v.thumb?`poster="/media/${run}/${v.thumb}"`:''} src="/media/${run}/${v.file}#t=1.5"></video>
     ${v.thumbs&&v.thumbs.length>1?`<label class="t">Thumbnail (click to choose${done?' - changes it on YouTube too':''})</label><div class="thumbs ${v.kind==='short'?'tall':''}">${v.thumbs.map(t=>`<img src="/media/${run}/${t}" class="${t===v.thumb?'sel':''}" ondblclick="bigImg(this.src)" onclick="pickThumb(this,'${run}','${v.file}','${t}')">`).join('')}</div>`:''}
     ${done?`<div style="font-weight:600;margin:8px 0">${esc(st.title||v.info.title)}</div>`
