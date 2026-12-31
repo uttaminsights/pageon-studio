@@ -1077,6 +1077,18 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
     genre, style = plan.get("genre", "funny"), plan.get("style", {})
     if m.get("layout") == "full":  # one continuous play: the gameplay fills the whole phone screen
         cfg = {**cfg, "shorts": {**cfg["shorts"], "mode": "crop"}}
+    # a round whose kills are far apart is still shown clean: just the fights, joined, no slow-mo or effects
+    if (cfg["shorts"].get("round_style", "clean") == "clean" and m.get("short_kind") in ("fullround", "clutch1v")
+            and m.get("clips") and not m.get("segments") and len({c["source"] for c in m["clips"]}) == 1):
+        ks = sorted({round(e["t"], 1) for c in m["clips"] for e in c.get("events", []) if e.get("kind") == "kill"})
+        segs: list[list[float]] = []
+        for k in ks:
+            if segs and k - 2.5 <= segs[-1][1] + 1.0:
+                segs[-1][1] = k + 1.5
+            else:
+                segs.append([k - 2.5, k + 2.5])
+        if segs:
+            m.update(clean=True, segments=[(round(x, 2), round(y, 2)) for x, y in segs], source=m["clips"][0]["source"])
     canvas = Canvas("short", cfg, style)
     gun = plan.get("gun", "") or m.get("gun", "")
     if not gun and genre == "ranking":  # ranking clips are named after the gun
@@ -1105,10 +1117,15 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
                                  sfx=meme.get("sfx"))
         pieces[0]["texts"] = pieces[0]["texts"][1:] + [dict(first[0], t1=2.0)]
     elif m.get("clean") and m.get("segments"):  # a few real-speed parts: e.g. the round -> VICTORY -> MVP card
-        pieces = [p for a, b in m["segments"] for p in clean_pieces(m, "flash", None, start=a, end=b)]
+        pieces = [p for a, b, *s in m["segments"] for p in clean_pieces({**m, "source": s[0]} if s else m, "flash", None, start=a, end=b)]
         pieces[0]["transition"] = None
-        m["length"] = round(sum(b - a for a, b in m["segments"]), 2)
+        m["length"] = round(sum(x[1] - x[0] for x in m["segments"]), 2)
     elif m.get("clean") and not m.get("clips"):  # one unbroken play, as it happened (no slow-mo / replay)
+        if (cfg["shorts"].get("meme_sounds", True) and m.get("round_survived") is False and m.get("play_end")
+                and plan.get("_death_endings", 0) < 2):  # up to 2 Shorts keep your death, for the sound
+            plan["_death_endings"] = plan.get("_death_endings", 0) + 1
+            m["_death_at"] = m["play_end"] - 0.5
+            m["end"] = m["play_end"] + 1.6
         pieces = clean_pieces(m, None, None, start=m["start"], end=m["end"])
         m["length"] = round(m["end"] - m["start"], 2)
     elif m.get("clips"):
@@ -1209,7 +1226,8 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
             print("   voice: " + " | ".join(said))
     except Exception as e:
         print(f"   voice skipped: {e}")
-    end_card = bool(m.get("series_n") and series.settings(cfg)["end_card"] and pieces)
+    end_card = bool(m.get("series_n") and series.settings(cfg)["end_card"] and pieces
+                    and sum(p["dur"] for p in pieces) >= 15)  # on a shorter Short the card would hide the kill
     # avatar faces: react on the key moment (kill = hype, death = shocked, meme = laugh), calm otherwise
     from .panel import LABEL_EXPRESSION
     react = LABEL_EXPRESSION.get(m["label"], "happy")
@@ -1248,6 +1266,14 @@ def render_short(m: dict, idx: int, cfg: dict, out_dir: Path, work: Path, plan: 
         parts = r.render_all(pieces, "short")
     out = r.assemble(parts, out_dir / f"short_{idx}.mp4", plan.get("music"),
                      "montage" if genre in ("montage", "gunsmith") else "duck", length=m.get("length"))
+    if clean and cfg["shorts"].get("meme_sounds", True):
+        try:
+            from . import memesound
+            did = memesound.add(out, pieces, m)
+            if did:
+                print(f"   meme sound: {did}")
+        except Exception as e:
+            print(f"   meme sound skipped: {e}")
     seo.write_short(out_dir / f"short_{idx}_UPLOAD_INFO.json", cfg, m, plan)
     try:  # 9:16 thumbnail: best kill frame + kill count + your avatar (a problem here never loses the Short)
         from . import shortthumb
