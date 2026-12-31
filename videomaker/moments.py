@@ -387,7 +387,7 @@ def pick_streak_short(pool: list[dict], cfg: dict, durations: dict[str, float]) 
         c["_best_life"] = True
     if cfg["shorts"].get("round_style", "clean") == "clean":  # one unbroken life, like the top CODM creators
         ks = sorted(e["t"] for c in life for e in c.get("events", []) if e["kind"] == "kill")
-        a = max(life[0].get("play_start", 0.0), ks[0] - 3.5)
+        a = max(life[0].get("play_start", 0.0), ks[0] - 2.5)
         b = min(life[-1].get("play_end", 1e9) - 0.5, ks[-1] + 2.5)
         if 0 < b - a <= 55:
             return {**life[-1], "start": round(a, 2), "end": round(b, 2), "key": round(ks[-1], 2),
@@ -709,8 +709,8 @@ def pick_fullround_short(pool, cfg, durations, used, ctx) -> dict | None:
                 "round_won": r.get("won"), "round_survived": r.get("survived")}
         clean = cfg["shorts"].get("round_style", "clean") == "clean"
         if clean:  # like Sisco / Ganyth: the round as it happened, ending on the VICTORY / DEFEAT banner
-            # (kill times are read from the pop-up, ~1.5 s after the shot: start 3.5 s before it)
-            a = max(r["start"], ks[0] - 3.5)
+            # (kill times are read from the pop-up, ~1.5 s after the shot: start 2.5 s before it)
+            a = max(r["start"], ks[0] - 2.5)
             if r.get("survived") and r["life_end"] - ks[-1] <= 8:  # the round ends soon: show the banner
                 b = min(r["end"] - 0.5, r["life_end"] + 4.0)
             else:  # died, or a long wait for the round to end: stop just after the last kill
@@ -831,13 +831,64 @@ def pick_kill_shorts(pool: list[dict], cfg: dict, durations: dict[str, float], w
         except Exception as e:  # one format failing never stops the others
             print(f"   ({SHORT_FORMATS[f][0]} Short skipped: {e})")
             s = None
+        if s and s.get("kills", 99) < cfg["shorts"].get("min_kills", 3):
+            s = None  # 1-2 kill clips are not worth a Short
         if s:
             s.setdefault("short_kind", f)
             out.append(s)
             if var is not None:
                 var.mark("short_format", s["short_kind"])
             print(f"   Short {len(out)}: {SHORT_FORMATS[s['short_kind']][0]}" + (" (you asked)" if f in asked else ""))
+    for s in pick_elite_pairs(pool, ctx, out, count - len(out)):
+        out.append(s)
+        print(f"   Short {len(out)}: two standout clips ({', '.join(s['medals'])})")
     return out[:count]
+
+
+ELITE = {"collateral": 4, "headshot": 3, "backstab": 3, "double kill": 3, "long shot": 2, "one shot one kill": 1.5,
+         "savior": 1, "revenge": 1}
+
+
+def pick_elite_pairs(pool: list[dict], ctx: dict, taken: list[dict], room: int) -> list[dict]:
+    """1-2 kill clips are used only when the shot itself is special (headshot, collateral, long shot...), and
+    always two of them in one Short, cut tight: 2.5 s before the first pop-up to 1.5 s after the last."""
+    rounds = (ctx or {}).get("kill_rounds") or (ctx or {}).get("snd") or {}
+    used = [(c.get("source"), a, b) for m in taken for c in (m.get("clips") or [m])
+            for a, b in (m.get("segments") or [(c["start"], c["end"])])]
+    out = []
+    for src, rs in rounds.items():
+        cands = []
+        for r in rs:
+            ks = sorted(r.get("kills") or [])
+            if not ks or len(ks) > 2 or ks[-1] - ks[0] > 8:
+                continue
+            a = max(r["start"], ks[0] - 2.5)
+            b = min(ks[-1] + 2.5, r["life_end"] - (0.3 if r.get("survived") else 0.6))
+            if b - a < 2.5 or any(u == src and x < b and a < y for u, x, y in used):
+                continue
+            found = [e for an in (ctx or {}).get("analyses") or [] if an["source"] == src for e in an["events"]]
+            found = found or [e for m in pool if m["source"] == src for e in m.get("events", [])]
+            evs = [e for e in found
+                   if e["kind"] == "kill" and a <= e["t"] <= b]
+            evs = sorted({round(e["t"], 1): e for e in evs}.values(), key=lambda e: e["t"])
+            text = " ".join(str(e.get("text", "")) for e in evs).lower()
+            score = sum(v for k, v in ELITE.items() if k in text) + (3 if len(ks) == 2 and ks[1] - ks[0] <= 4 else 0)
+            if score >= 2 and evs:  # 2 = at least a long shot
+                cands.append((score, len(ks), a, b, evs, [k for k in ELITE if k in text]))
+        cands.sort(key=lambda c: (c[0], c[1]), reverse=True)
+        for one, two in zip(cands[::2], cands[1::2]):
+            first, last = one, two  # the better shot first: it decides if the viewer stays
+            evs = first[4] + last[4]
+            n = len(evs)
+            out.append((one[0] + two[0], {
+                "source": src, "segments": [(round(first[2], 2), round(first[3], 2)), (round(last[2], 2), round(last[3], 2))],
+                "start": round(min(one[2], two[2]), 2), "end": round(max(one[3], two[3]), 2),
+                "key": round(last[4][-1]["t"], 2), "events": evs, "kills": n, "streak_best": n,
+                "medals": sorted(set(first[5] + last[5])), "quote": "", "captions": [], "score": one[0] + two[0],
+                "label": "multikill", "signals": {"kill": n}, "short_kind": "multikill", "clean": True,
+                "length": round(first[3] - first[2] + last[3] - last[2], 2), "play_start": 0.0}))
+    out.sort(key=lambda x: x[0], reverse=True)
+    return [m for _, m in out[:max(0, room)]]
 
 
 def short_hook(m: dict) -> str:
