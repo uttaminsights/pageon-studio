@@ -304,6 +304,8 @@ def kill_rounds(an: dict) -> list[dict]:
         text = " ".join((e.get("text") or "").lower() for e in g)
         n = max([1] + [lv for w, lv in (("double kill", 2), ("triple kill", 3), ("fury kill", 4),
                                          ("frenzy kill", 5), ("collateral", 2)) if w in text])
+        if "collateral" not in text and n > 1:  # "Triple Kill" counts the chain: minus the kills already counted
+            n = max(1, n - sum(1 for t in own if g[0]["t"] - t <= 8.0))
         ts = []
         for e in g:  # the kill times: the burst's first pop-ups at least 1 s apart
             if not ts or e["t"] - ts[-1] >= 1.0:

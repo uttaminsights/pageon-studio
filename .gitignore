@@ -39,3 +39,4 @@ __pycache__/
 assets/voice/
 video_ledger.json
 upload_log.json
+hook_history.json

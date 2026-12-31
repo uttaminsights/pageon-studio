@@ -30,20 +30,20 @@ shorts:
   round_style: clean  # clean = like Sisco / Ganyth: one unbroken round / life, ends on VICTORY / DEFEAT, no
                       #         slow-mo, replay, memes or voice.  fx = memes + kill flash + replay + counter
   songs: mix          # song Shorts: mix = one copyright-safe song + one popular song; free = only safe; popular
-  song_count: 2       # plus this many song Shorts: every shot on a hit of a song from assets/songs/
+  min_kills: 3        # a Short needs at least this many kills
+  meme_sounds: false  # off 2026-12-31 (views fell; YouTube read those Shorts as Hindi). true = one Hindi meme sound per clean Short (MEMES/sounds/), timed from the gunshot
+  song_count: 0       # plus this many song Shorts: every shot on a hit of a song from assets/songs/
   count: 2            # how many Shorts per run
-  lengths: [15, 20, 30]  # views (2026-12-25): over 45 s median 140, 45 s or less median 439
-  cold_open: true     # the first ~3.6 s = the FULL best kill of the Short (enemy appears, aim, shot, reaction) (real speed, game sound), then the story from the
-                      #   start builds to it. No text: the viewer sees the payoff first and stays to see how it happened
+  lengths: [30, 40]  # views (2026-12-25): over 45 s median 140, 45 s or less median 439
+  cold_open: false    # true = replay the best kill first. Off: viewers saw the same kill twice
   cold_open_seconds: 3.6
-  curiosity_hook: false # optional text question in the first 2.6 s (off: emotion, not text)
-  brand_mark: true    # small channel name in the corner of every Short (same look = a brand, not a clip dump)
+  curiosity_hook: true   # one short line in the first 2.6 s, only with things that are true for that clip
+  brand_mark: false   # small channel name in the corner of every Short (same look = a brand, not a clip dump)
   voice: true         # Pageon says the caption + one reaction (natural offline voice, see long_video.voice)
   min_seconds: 15
   max_seconds: 55
-  lengths: [30, 45, 50]   # longest gameplay in a Short; with the intro it stays under 60 s (longer ones got few views)
-  mode: split         # split = gameplay big at bottom + hook text on top (like popular CODM shorts)
-                      # blur = small gameplay in middle,  crop = fill the whole phone screen
+  mode: split         # crop = gameplay fills the whole phone screen,  split = face panel on top,
+                      #   blur = small gameplay in middle
   top: auto           # what fills the top 35% of a split Short:
                       #   auto  = your face cam if one is found, otherwise the Pageon panel (logo + name + gun)
                       #   cam / brand = force one,  blur = old blurred-gameplay look
@@ -85,7 +85,7 @@ seo:
 
 schedule:             # when videos go live (times are YOUR local time, India)
   # rule (2026-12-25): 3 good Shorts a day instead of 5 with weak fillers (review the views on 2027-01-01)
-  post_slots: ["11:00", "19:00", "23:00"]  # India morning, India prime, late + Europe
+  post_slots: ["18:30", "22:30"]  # best two on this channel (10-24 Dec public views)
   long_slots: ["19:00", "15:00"]   # full videos: India prime time first (that day's Short moves to the next slot)
   min_gap_hours: 4                 # no two videos closer than this
   # YouTube's real limit for this channel: it refused the 10th upload in 24 h (2026-12-18, after 9 went through).
