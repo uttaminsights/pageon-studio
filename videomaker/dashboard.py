@@ -628,6 +628,11 @@ def _watch_once() -> None:
                         elif got:
                             set_status(run, v["file"], yt_checked=time.time())
                         st = get_status(run).get(v["file"], {})
+                        # YouTube can drop a Short's thumbnail sent before processing ends: send it once more now
+                        if got == "ready" and v["file"].startswith("short"):
+                            thumb = st.get("thumb") or f"{Path(v['file']).stem}_thumb.jpg"
+                            if (OUT / run / thumb).exists():
+                                set_status(run, v["file"], thumb_retry=thumb, thumb_tries=0)
                         # a good upload starts processing within minutes: Shorts are "stuck" after 1 h, long after 2 h
                         limit = (6 if v["file"].startswith("short") else 8) * 3600  # a re-upload costs a daily upload: be patient
                         stuck = st.get("yt") == "failed" or (
